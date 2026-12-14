@@ -184,7 +184,7 @@ Recorded 2026-12-14 on macOS with Node.js 26.15.0, Bun 1.4.5, and the OpenCode 2
 
 | Command | Result |
 |---------|--------|
-| `bun run verify` | PASS — typecheck, Biome, dependency-cruiser (26 modules, 0 violations), 19 test files, 105 tests, GUI build |
+| `bun run verify` | PASS — typecheck, Biome, dependency-cruiser (26 modules, 0 violations), 19 test files, 106 tests, GUI build |
 | `bun run pack:check` | PASS — 29 files; no `tests/`, `specs/`, `scripts/`, fixture, or production adapter entry |
 | `bun run fixtures:build` | PASS — generated `tests/fixtures/plugin` with the production GUI bundle |
 
@@ -200,14 +200,45 @@ Recorded 2026-12-14 on macOS with Node.js 26.15.0, Bun 1.4.5, and the OpenCode 2
 - The dialog test covers plain-text long content and wrapping; the pill test keeps long
   text on one line for the host to truncate.
 
-### Manual Desktop checks still required
+### Manual Desktop validation (2026-12-14)
 
-The 1-second responsiveness, 180 s ±5 s wall-clock tolerance, composer bounding-box
-geometry, real Desktop keyboard/focus behavior, restart/update/reinstall persistence, and
-native lifecycle commands require an interactive OpenCode Desktop session. They were not
-executed in this non-interactive environment, so T028, T035, T045, T049, T050, and T054
-remain open. Store retention on removal is confirmed from the OpenCode 2.5.1 source and
-accepted by the amended specification (research D9).
+The maintainer installed the generated fixture package locally in OpenCode Desktop 2.5.1
+through the global `plugins` entry (`tests/fixtures/plugin`, `providerID:
+"zai-coding-plan"`) and reported all manual checks successful:
+
+- **User Story 1 (T028):** hidden for an unknown provider, retrieving (`slow`), loaded,
+  failed and fixed fallback, retry success (`fail-once`), stale and recovery
+  (`fail-after-success`), no-model, long text, stateless switches, and same-provider new
+  model. Pill visibility was within 1 second; 100-switch stress and the 180 s ±5 s
+  interval tolerance passed; the pill stayed on one line without changing the composer
+  bounding box.
+- **User Story 2 (T035):** click, Enter, and Space activation in loaded/failed/stale;
+  Enter/Space no-op while retrieving; initial dialog focus; close control, Escape, and
+  outside click return focus to the pill; same-session model change closes the dialog and
+  focuses the new pill; a session switch or unsupported provider moves focus to the
+  prompt input; the open dialog updates on refresh.
+- **User Story 3 and settings (non-lifecycle rows):** default 180 seconds; accepted
+  values apply without restart; `29`, `0`, `3601`, `1.5`, and an empty value are rejected
+  while the previous interval remains active; the saved interval survives an OpenCode
+  Desktop restart.
+
+Pass/fail results were reported by the maintainer; exact wall-clock sample values were
+not recorded. T045 and T054 remain open only for the update/remove/reinstall and lifecycle
+rows tracked by T049 and T050.
+
+During manual validation `fetchStatus` failed with HTTP 500 and
+`rpc.invalid_output`: OpenCode 2.5.1 disables JSON Schema `pattern` validation by default
+and rejected the `pillText` pattern. The pattern was removed from the `StatusRpc` output
+schema while the single-line rule remains enforced by the server and GUI core validators,
+and a regression test was added in `tests/unit/server/plugin.test.ts`. After the fix the
+live RPC returned:
+
+```json
+{"status":"loaded","pillText":"42% left","detailText":"Hourly limit: 42% remaining\nResets in 35 minutes"}
+```
+
+Store retention on removal is confirmed from the OpenCode 2.5.1 source and accepted by
+the amended specification (research D9).
 
 ### Native lifecycle attempt
 

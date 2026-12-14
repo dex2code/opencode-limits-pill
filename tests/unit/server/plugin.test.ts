@@ -55,6 +55,12 @@ const callContext = () => ({
   },
 })
 
+function collectKeys(value: unknown): string[] {
+  if (typeof value !== "object" || value === null) return []
+  if (Array.isArray(value)) return value.flatMap(collectKeys)
+  return Object.entries(value).flatMap(([key, nested]) => [key, ...collectKeys(nested)])
+}
+
 describe("createServerPlugin", () => {
   it("registers the typed status RPC and serves discovery and status", async () => {
     const fake = createContext()
@@ -117,6 +123,17 @@ describe("createServerPlugin", () => {
     await expect(handlers.fetchStatus({}, callContext())).rejects.toThrow(
       "must include a providerID",
     )
+  })
+
+  it("keeps patterns out of the RPC schemas because the host disables them", () => {
+    const methods = StatusRpc.methods as Record<
+      string,
+      { readonly input: unknown; readonly output: unknown }
+    >
+    for (const method of Object.values(methods)) {
+      expect(collectKeys(method.input)).not.toContain("pattern")
+      expect(collectKeys(method.output)).not.toContain("pattern")
+    }
   })
 
   it("exposes the production server entry with the package id and no adapters", async () => {

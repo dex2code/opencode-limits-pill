@@ -34,7 +34,7 @@ export const StatusRpc = Rpc.define({
         type: "object",
         properties: {
           status: { type: "string", enum: ["loaded", "failed", "unsupported"] },
-          pillText: { type: "string", minLength: 1, pattern: "^[^\\r\\n]*$" },
+          pillText: { type: "string", minLength: 1 },
           detailText: { type: "string", minLength: 1 },
           error: {
             type: "object",

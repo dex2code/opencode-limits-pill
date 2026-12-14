@@ -80,7 +80,7 @@ Single package at the repository root: production code in `src/`, tests and fixt
 - [X] T025 [US1] Implement active-target derivation, keyed controller ownership, `ComposerPill` registration, show/hide behavior, disposal on target change, and the `Clock`, `Scheduler`, and `IntervalReader` implementations injected into the controller in `src/gui/setup.ts`; derive the target from `input.screen.composer.model()` and `ctx.screen.current()` (`data-model.md` `ActiveTarget.sessionKey`, `ActiveTarget.providerID`, `ActiveTarget.modelID`, `ActiveTarget.variant`)
 - [X] T026 [US1] Implement the GUI plugin entry, plugin definition, and base English strings for retrieving, failed, and stale states in `src/gui/gui.tsx`, `src/gui/definition.ts`, and `src/gui/i18n/en.ts`
 - [X] T027 [US1] Implement the fixture server and generated fixture package in `tests/fixtures/fixture-server.ts`, `scripts/build-fixture.ts`, and the generated `tests/fixtures/plugin/`; the fixture server registers `test-adapter` from plugin options and reuses the production GUI bundle
-- [ ] T028 [US1] Run `bun run verify`, `bun run fixtures:build`, and the User Story 1 rows of `specs/001-provider-limits-pill/quickstart.md`; record the observed results under a Validation record section in `specs/001-provider-limits-pill/quickstart.md`
+- [X] T028 [US1] Run `bun run verify`, `bun run fixtures:build`, and the User Story 1 rows of `specs/001-provider-limits-pill/quickstart.md`; record the observed results under a Validation record section in `specs/001-provider-limits-pill/quickstart.md`
 
 **Checkpoint**: User Story 1 is independently functional and is the MVP. The pill appears, renders all five states, refreshes, and discards cross-target state.
 
@@ -103,7 +103,7 @@ Single package at the repository root: production code in `src/`, tests and fixt
 - [X] T032 [P] [US2] Add loaded, failed, and stale activation callbacks to the pill projection while keeping `retrieving` without a `run` callback in `src/gui/pill.ts`
 - [X] T033 [US2] Wire `ctx.dialogs.open`, reactive dialog state, close-on-target-change/disposal, and focus handling in `src/gui/setup.ts`: on every close path, focus the current target's visible pill; otherwise call `ctx.screen.current()?.composer.focus()`; the dialog must update in place after a successful refresh
 - [X] T034 [P] [US2] Add dialog titles, close label, stale note with the last successful time, and the fixed fallback `Subscription data could not be retrieved.` to `src/gui/i18n/en.ts`
-- [ ] T035 [US2] Run the User Story 2 rows of `specs/001-provider-limits-pill/quickstart.md`, including Enter/Space activation in loaded/failed/stale, Enter/Space no-op in retrieving, initial dialog focus, focus to the current target's pill after close, focus to a new supported target's pill after a same-session provider/model change, and prompt-input fallback after a session change or an unsupported target change; record the observed results under the Validation record section in `specs/001-provider-limits-pill/quickstart.md`
+- [X] T035 [US2] Run the User Story 2 rows of `specs/001-provider-limits-pill/quickstart.md`, including Enter/Space activation in loaded/failed/stale, Enter/Space no-op in retrieving, initial dialog focus, focus to the current target's pill after close, focus to a new supported target's pill after a same-session provider/model change, and prompt-input fallback after a session change or an unsupported target change; record the observed results under the Validation record section in `specs/001-provider-limits-pill/quickstart.md`
 
 **Checkpoint**: User Story 2 is functional on top of User Story 1; all pill states open or intentionally suppress the dialog as specified.
 
@@ -310,8 +310,9 @@ After Foundational:
 
 ## Implementation Status
 
-- Completed 2026-12-14: T001–T027, T029–T034, T036–T044, T046–T048, T051–T053, T055–T059.
-- Open: T028, T035, T045, T054 require an interactive OpenCode Desktop session; T049 and T050 require a published/prerelease or accepted Git/file specifier. See `quickstart.md` §8 for the validation record and the native lifecycle failure.
+- Completed 2026-12-14: T001–T028, T029–T035, T036–T044, T046–T048, T051–T053, T055–T059.
+- Manual Desktop validation (2026-12-14) passed for User Stories 1–3 and the non-lifecycle rows of T045/T054; see `quickstart.md` §8.
+- Open: T045 and T054 remain open only for update/remove/reinstall and lifecycle rows; T049 and T050 require a published/prerelease or accepted Git/file specifier. See `quickstart.md` §8 for the native lifecycle failure.
 - 2026-12-14 convergence decisions: D9 accepted (OpenCode Desktop 2.5.1 retains `Store.global` on removal; spec assumption, FR-016, SC-009, and US4/AC4 amended); focus requirement amended so a session remount focuses the prompt input while same-session target changes focus the visible pill.
 
 ## Phase 8: Convergence

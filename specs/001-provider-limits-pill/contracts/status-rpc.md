@@ -40,7 +40,7 @@ export const StatusRpc = Rpc.define({
         type: "object",
         properties: {
           status: { type: "string", enum: ["loaded", "failed", "unsupported"] },
-          pillText: { type: "string", minLength: 1, pattern: "^[^\\r\\n]*$" },
+          pillText: { type: "string", minLength: 1 },
           detailText: { type: "string", minLength: 1 },
           error: {
             type: "object",
@@ -85,7 +85,9 @@ re-exports both canonical types and MUST NOT redeclare `ProviderStatusResult` or
   set for the current server connection. Unknown providers are not in the set and their
   pill is hidden.
 - `fetchStatus` returns `loaded` only for non-empty, single-line `pillText` and non-empty
-  `detailText`.
+  `detailText`. The single-line rule is enforced by the server and GUI core validators,
+  not by a JSON Schema `pattern`: the OpenCode 2.5.1 host RPC validator disables patterns
+  by default and rejects the output with `rpc.invalid_output`.
 - `fetchStatus` returns `failed` for adapter failures and invalid/empty text. The error
   message is safe to show to the user. If a malformed response carries a missing, empty,
   or whitespace-only message, the GUI dialog shows the fixed fallback
