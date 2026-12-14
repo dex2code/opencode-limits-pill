@@ -39,6 +39,40 @@ describe("StatusService", () => {
     })
   })
 
+  it("includes a valid adapter-supplied detail title in the loaded result", async () => {
+    const service = serviceWith(
+      adapter("provider-a", async () => ({
+        pillText: "5h usage: 4%",
+        detailText: "detail",
+        detailTitle: "GLM Coding Plan Lite",
+      })),
+    )
+    await expect(
+      service.fetchStatus("provider-a", { signal: new AbortController().signal }),
+    ).resolves.toEqual({
+      status: "loaded",
+      pillText: "5h usage: 4%",
+      detailText: "detail",
+      detailTitle: "GLM Coding Plan Lite",
+    })
+  })
+
+  it("treats an invalid detail title as a failed retrieval", async () => {
+    const multiline = serviceWith(
+      adapter("multiline", async () => ({
+        pillText: "42%",
+        detailText: "detail",
+        detailTitle: "two\nlines",
+      })),
+    )
+    await expect(
+      multiline.fetchStatus("multiline", { signal: new AbortController().signal }),
+    ).resolves.toEqual({
+      status: "failed",
+      error: { message: GENERIC_FAILURE_MESSAGE },
+    })
+  })
+
   it("treats empty or invalid text as a failed retrieval", async () => {
     const empty = serviceWith(
       adapter("empty", async () => ({ pillText: " ", detailText: "detail" })),

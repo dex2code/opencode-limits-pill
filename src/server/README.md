@@ -11,14 +11,15 @@ Exports the default server plugin created with `createServerPlugin`:
 
 - id: `opencode-limits-pill` (the GUI host assigns the same id to the GUI half);
 - adapters: a factory receiving `(options, context)` that calls
-  `createProductionAdapters({ deepseek: { credentials, fetch } })`;
-- `credentials.resolveApiKey(signal)` calls
-  `resolveOpenCodeApiKey(context, DEEPSEEK_PROVIDER_ID, signal)` so the active credential
-  is resolved fresh on every retrieval;
-- `fetch` forwards to the runtime's `globalThis.fetch`.
+  `createProductionAdapters({ deepseek: { credentials, fetch }, zaiCodingPlan: { credentials, fetch, clock } })`;
+- each `credentials.resolveApiKey(signal)` calls
+  `resolveOpenCodeApiKey(context, <PROVIDER>_PROVIDER_ID, signal)` for the respective
+  provider so the active credential is resolved fresh on every retrieval;
+- each `fetch` forwards to the runtime's `globalThis.fetch`; the Z.AI Coding Plan `clock`
+  reads `Date.now()` once per retrieval for the relative reset countdowns.
 
-The production catalog currently contains only the DeepSeek adapter, so `listProviders`
-returns `{ providerIDs: ["deepseek"] }`.
+The production catalog contains the DeepSeek and Z.AI Coding Plan adapters, so
+`listProviders` returns `{ providerIDs: ["deepseek", "zai-coding-plan"] }`.
 
 ## Plugin setup (`plugin.ts`)
 
@@ -44,7 +45,8 @@ returns `{ providerIDs: ["deepseek"] }`.
 - calls `adapter.fetchStatus({ signal })`;
 - validates the result with `validateProviderStatusPayload`; invalid/empty payloads become
   `{ status: "failed", error: { message: GENERIC_FAILURE_MESSAGE } }`;
-- returns `{ status: "loaded", pillText, detailText }` for valid payloads;
+- returns `{ status: "loaded", pillText, detailText }` — plus the optional `detailTitle`
+  when the payload provides one — for valid payloads;
 - maps `ProviderAdapterError` to `ErrorDetail` via `toErrorDetail`, preserving the safe
   message and optional code;
 - maps any other thrown value to the generic fallback `Subscription data could not be
@@ -84,7 +86,7 @@ Behavior:
 - `listProviders`: input `{}` (`additionalProperties: false`); output
   `{ providerIDs: string[] }`.
 - `fetchStatus`: input `{ providerID: string }` (non-empty, no extra properties); output
-  `{ status: "loaded" | "failed" | "unsupported", pillText?, detailText?, error?: { message, code? } }`.
+  `{ status: "loaded" | "failed" | "unsupported", pillText?, detailText?, detailTitle?, error?: { message, code? } }`.
   Display text and error messages, when present, are non-empty strings; the error object
   has no extra properties.
 - The RPC schema intentionally avoids JSON Schema `pattern` validation (OpenCode 2.5.1

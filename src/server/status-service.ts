@@ -47,7 +47,15 @@ export class StatusService {
       if (valid === undefined) {
         return { status: "failed", error: { message: GENERIC_FAILURE_MESSAGE } }
       }
-      return { status: "loaded", pillText: valid.pillText, detailText: valid.detailText }
+      if (valid.detailTitle === undefined) {
+        return { status: "loaded", pillText: valid.pillText, detailText: valid.detailText }
+      }
+      return {
+        status: "loaded",
+        pillText: valid.pillText,
+        detailText: valid.detailText,
+        detailTitle: valid.detailTitle,
+      }
     } catch (error) {
       if (options.signal.aborted || isAbortError(error)) throw error
       return { status: "failed", error: toErrorDetail(error) }

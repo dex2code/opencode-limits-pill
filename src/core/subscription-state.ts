@@ -14,6 +14,7 @@ export type SubscriptionState =
       readonly kind: "loaded"
       readonly pillText: string
       readonly detailText: string
+      readonly detailTitle?: string
       readonly lastSuccessAt: number
     }
   | { readonly kind: "failed"; readonly error: ErrorDetail }
@@ -21,6 +22,7 @@ export type SubscriptionState =
       readonly kind: "stale"
       readonly pillText: string
       readonly detailText: string
+      readonly detailTitle?: string
       readonly error: ErrorDetail
       readonly lastSuccessAt: number
     }
@@ -58,6 +60,7 @@ export function isDialogOpenable(state: SubscriptionState): state is OpenableSub
  * Applies a successful retrieval.
  *
  * A hidden state stays hidden: the GUI must not reveal a snapshot for an inactive target.
+ * An adapter-supplied detail title is carried into the loaded state.
  */
 export function applyFetchSuccess(
   state: SubscriptionState,
@@ -65,27 +68,30 @@ export function applyFetchSuccess(
   lastSuccessAt: number,
 ): SubscriptionState {
   if (state.kind === "hidden") return state
-  return {
-    kind: "loaded",
-    pillText: payload.pillText,
-    detailText: payload.detailText,
-    lastSuccessAt,
-  }
+  const { pillText, detailText } = payload
+  if (payload.detailTitle === undefined)
+    return { kind: "loaded", pillText, detailText, lastSuccessAt }
+  return { kind: "loaded", pillText, detailText, detailTitle: payload.detailTitle, lastSuccessAt }
 }
 
 /**
  * Applies a failed retrieval.
  *
- * After a successful snapshot, the last text and time are retained and the state becomes
- * stale. A first or repeated failure keeps the failed presentation.
+ * After a successful snapshot, the last text, title, and time are retained and the state
+ * becomes stale. A first or repeated failure keeps the failed presentation.
  */
 export function applyFetchFailure(state: SubscriptionState, error: ErrorDetail): SubscriptionState {
   if (state.kind === "hidden") return state
   if (state.kind === "loaded" || state.kind === "stale") {
+    const { pillText, detailText } = state
+    if (state.detailTitle === undefined) {
+      return { kind: "stale", pillText, detailText, error, lastSuccessAt: state.lastSuccessAt }
+    }
     return {
       kind: "stale",
-      pillText: state.pillText,
-      detailText: state.detailText,
+      pillText,
+      detailText,
+      detailTitle: state.detailTitle,
       error,
       lastSuccessAt: state.lastSuccessAt,
     }

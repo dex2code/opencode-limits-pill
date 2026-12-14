@@ -9,6 +9,13 @@ import {
   jsonResponse,
   wireEntry,
 } from "../../helpers/deepseek.ts"
+import {
+  createFakeClock,
+  createFakeCredentialSource as createFakeZaiCredentialSource,
+  createRecordingTransport as createZaiRecordingTransport,
+  liveQuotaResponse,
+  jsonResponse as zaiJsonResponse,
+} from "../../helpers/zai-coding-plan.ts"
 
 interface Handlers {
   readonly listProviders: (input: unknown, context: unknown) => Promise<unknown>
@@ -75,10 +82,18 @@ describe("adapter extensibility", () => {
           jsonResponse(balanceResponse([wireEntry()], true)),
         ).fetch,
       },
+      zaiCodingPlan: {
+        credentials: createFakeZaiCredentialSource(),
+        clock: createFakeClock(),
+        fetch: createZaiRecordingTransport(async () => zaiJsonResponse(liveQuotaResponse())).fetch,
+      },
     })
 
-    expect(adapters.map((current) => current.providerID)).toEqual(["deepseek"])
-    const payload = await adapters[0]?.fetchStatus({ signal: new AbortController().signal })
-    expect(payload?.pillText).toBe("$110.00")
+    expect(adapters.map((current) => current.providerID)).toEqual(["deepseek", "zai-coding-plan"])
+    const deepseekPayload = await adapters[0]?.fetchStatus({ signal: new AbortController().signal })
+    expect(deepseekPayload?.pillText).toBe("$110.00")
+    const zaiPayload = await adapters[1]?.fetchStatus({ signal: new AbortController().signal })
+    expect(zaiPayload?.pillText).toBe("5h usage: 4%")
+    expect(zaiPayload?.detailTitle).toBe("GLM Coding Plan Lite")
   })
 })

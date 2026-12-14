@@ -21,6 +21,57 @@ describe("provider status decoding", () => {
     })
   })
 
+  it("carries an adapter-supplied single-line detail title through the decode", () => {
+    expect(
+      decodeProviderStatusResult({
+        status: "loaded",
+        pillText: "5h usage: 4%",
+        detailText: "5-hour window",
+        detailTitle: "GLM Coding Plan Lite",
+      }),
+    ).toEqual({
+      status: "loaded",
+      pillText: "5h usage: 4%",
+      detailText: "5-hour window",
+      detailTitle: "GLM Coding Plan Lite",
+    })
+  })
+
+  it("rejects empty, whitespace-only, multiline, and non-string detail titles", () => {
+    expect(
+      decodeProviderStatusResult({
+        status: "loaded",
+        pillText: "42%",
+        detailText: "detail",
+        detailTitle: "",
+      }),
+    ).toBeUndefined()
+    expect(
+      decodeProviderStatusResult({
+        status: "loaded",
+        pillText: "42%",
+        detailText: "detail",
+        detailTitle: "  ",
+      }),
+    ).toBeUndefined()
+    expect(
+      decodeProviderStatusResult({
+        status: "loaded",
+        pillText: "42%",
+        detailText: "detail",
+        detailTitle: "two\nlines",
+      }),
+    ).toBeUndefined()
+    expect(
+      decodeProviderStatusResult({
+        status: "loaded",
+        pillText: "42%",
+        detailText: "detail",
+        detailTitle: 42,
+      }),
+    ).toBeUndefined()
+  })
+
   it("accepts failed results with an optional code", () => {
     expect(
       decodeProviderStatusResult({

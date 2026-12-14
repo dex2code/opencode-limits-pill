@@ -33,11 +33,14 @@ export const DetailsDialog: Component<DetailsDialogProps> = (props) => {
     (props.formatTime ?? ((value: number) => new Date(value).toLocaleString()))(epochMilliseconds)
 
   const title = () => {
-    switch (props.state().kind) {
+    const state = props.state()
+    switch (state.kind) {
       case "failed":
         return props.t("dialog.failed.title")
       case "stale":
-        return props.t("dialog.stale.title")
+        return state.detailTitle ?? props.t("dialog.stale.title")
+      case "loaded":
+        return state.detailTitle ?? props.t("dialog.loaded.title")
       default:
         return props.t("dialog.loaded.title")
     }

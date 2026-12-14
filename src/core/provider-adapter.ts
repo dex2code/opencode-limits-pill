@@ -9,14 +9,18 @@ export interface FetchStatusInput {
 /**
  * Normalized, display-ready subscription text returned by an adapter.
  *
- * `pillText` is a single line; `detailText` may contain line breaks. The core never
- * reinterprets provider-specific values.
+ * `pillText` is a single line; `detailText` may contain line breaks. `detailTitle` is an
+ * optional single-line title (for example the subscription name) rendered by the details
+ * dialog in place of the generic title; adapters that omit it keep the generic title. The
+ * core never reinterprets provider-specific values.
  */
 export interface ProviderStatusPayload {
   /** One-line short text for the pill. */
   readonly pillText: string
   /** Full text for the details dialog; line breaks are preserved. */
   readonly detailText: string
+  /** Optional one-line title for the details dialog. */
+  readonly detailTitle?: string
 }
 
 /**
@@ -35,7 +39,8 @@ export interface ProviderAdapter {
 /**
  * Validates a provider status payload without rewriting its text.
  *
- * Empty or whitespace-only text is invalid, and `pillText` must not contain line breaks.
+ * Empty or whitespace-only text is invalid, `pillText` and `detailTitle` must not contain
+ * line breaks, and an absent `detailTitle` stays absent.
  */
 export function validateProviderStatusPayload(value: unknown): ProviderStatusPayload | undefined {
   if (typeof value !== "object" || value === null) return undefined
@@ -43,10 +48,17 @@ export function validateProviderStatusPayload(value: unknown): ProviderStatusPay
 
   const pillText = value.pillText
   const detailText = value.detailText
+  const detailTitle = "detailTitle" in value ? value.detailTitle : undefined
 
   if (typeof pillText !== "string" || pillText.trim().length === 0) return undefined
   if (typeof detailText !== "string" || detailText.trim().length === 0) return undefined
   if (/[\r\n]/.test(pillText)) return undefined
+
+  if (detailTitle !== undefined) {
+    if (typeof detailTitle !== "string" || detailTitle.trim().length === 0) return undefined
+    if (/[\r\n]/.test(detailTitle)) return undefined
+    return { pillText, detailText, detailTitle }
+  }
 
   return { pillText, detailText }
 }

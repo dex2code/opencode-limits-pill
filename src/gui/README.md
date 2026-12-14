@@ -80,11 +80,11 @@ Pill text remains a single line; the host truncates long labels.
 `dialog.tsx` renders plain text (`white-space: pre-wrap`, `overflow-wrap: anywhere`) with
 no Markdown or HTML:
 
-| State    | Title                           | Body                                                                                                                      |
-| -------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `loaded` | `Subscription status`           | `detailText`                                                                                                              |
-| `failed` | `Subscription data unavailable` | error message, or `Subscription data could not be retrieved.` when empty/whitespace                                       |
-| `stale`  | `Subscription status (stale)`   | `detailText`, then error message (or fallback), then `Last successful update: <localized time>`, separated by blank lines |
+| State    | Title                                                     | Body                                                                                                                      |
+| -------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `loaded` | adapter `detailTitle`, else `Subscription status`         | `detailText`                                                                                                              |
+| `failed` | `Subscription data unavailable`                           | error message, or `Subscription data could not be retrieved.` when empty/whitespace                                       |
+| `stale`  | adapter `detailTitle`, else `Subscription status (stale)` | `detailText`, then error message (or fallback), then `Last successful update: <localized time>`, separated by blank lines |
 
 The footer has an autofocus `Close` button. `DialogLifecycle`:
 

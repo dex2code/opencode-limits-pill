@@ -76,6 +76,17 @@ async function createHarness(initialKey: string | undefined = secret) {
           },
           fetch: transport.fetch,
         },
+        zaiCodingPlan: {
+          credentials: {
+            resolveApiKey: () => {
+              throw new Error("the zai adapter must not be exercised by this harness")
+            },
+          },
+          fetch: () => {
+            throw new Error("the zai adapter must not be exercised by this harness")
+          },
+          clock: () => 0,
+        },
       }),
   })
   await plugin.setup(context)
@@ -117,7 +128,7 @@ describe("DeepSeek production status integration", () => {
     const harness = await createHarness()
 
     await expect(harness.handlers.listProviders({}, callContext())).resolves.toEqual({
-      providerIDs: ["deepseek"],
+      providerIDs: ["deepseek", "zai-coding-plan"],
     })
 
     const loaded = await fetchResult(harness)

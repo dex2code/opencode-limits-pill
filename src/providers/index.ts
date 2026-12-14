@@ -1,5 +1,9 @@
 import type { ProviderAdapter } from "../core/index.ts"
 import { createDeepSeekAdapter, type DeepSeekAdapterDependencies } from "./deepseek/index.ts"
+import {
+  createZaiCodingPlanAdapter,
+  type ZaiCodingPlanAdapterDependencies,
+} from "./zai-coding-plan/index.ts"
 
 /**
  * The dependencies injected into the production adapter catalog.
@@ -7,6 +11,8 @@ import { createDeepSeekAdapter, type DeepSeekAdapterDependencies } from "./deeps
 export interface ProductionAdapterDependencies {
   /** Credential source and HTTP transport for the built-in DeepSeek adapter. */
   readonly deepseek: DeepSeekAdapterDependencies
+  /** Credential source, HTTP transport, and clock for the built-in Z.AI Coding Plan adapter. */
+  readonly zaiCodingPlan: ZaiCodingPlanAdapterDependencies
 }
 
 /**
@@ -22,5 +28,8 @@ export interface ProductionAdapterDependencies {
 export function createProductionAdapters(
   dependencies: ProductionAdapterDependencies,
 ): readonly ProviderAdapter[] {
-  return [createDeepSeekAdapter(dependencies.deepseek)]
+  return [
+    createDeepSeekAdapter(dependencies.deepseek),
+    createZaiCodingPlanAdapter(dependencies.zaiCodingPlan),
+  ]
 }

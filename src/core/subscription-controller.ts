@@ -161,10 +161,13 @@ export class SubscriptionController {
       if (this.#disposed || abortController.signal.aborted) return
 
       if (result.status === "loaded") {
+        const { pillText, detailText, detailTitle } = result
         this.#setState(
           applyFetchSuccess(
             this.#state,
-            { pillText: result.pillText, detailText: result.detailText },
+            detailTitle === undefined
+              ? { pillText, detailText }
+              : { pillText, detailText, detailTitle },
             this.#options.clock.now(),
           ),
         )

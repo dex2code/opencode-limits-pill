@@ -31,7 +31,7 @@ const raw = execFileSync("npm", ["pack", "--dry-run", "--json"], {
 const packed = JSON.parse(raw) as { files?: { path: string }[] }[]
 const paths = new Set(packed[0]?.files?.map((file) => file.path) ?? [])
 
-const builtInProviderPrefixes = ["src/providers/deepseek/"]
+const builtInProviderPrefixes = ["src/providers/deepseek/", "src/providers/zai-coding-plan/"]
 
 for (const required of [
   "src/server/index.ts",
@@ -40,6 +40,8 @@ for (const required of [
   "package.json",
   "src/providers/deepseek/index.ts",
   "src/providers/deepseek/adapter.ts",
+  "src/providers/zai-coding-plan/index.ts",
+  "src/providers/zai-coding-plan/adapter.ts",
 ]) {
   if (!paths.has(required)) errors.push(`The tarball is missing ${required}.`)
 }
@@ -64,5 +66,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `Package check passed: ${paths.size} files, built-in DeepSeek adapter included, no fixture or unexpected production adapters.`,
+  `Package check passed: ${paths.size} files, built-in DeepSeek and Z.AI Coding Plan adapters included, no fixture or unexpected production adapters.`,
 )

@@ -6,7 +6,12 @@ import type { ProviderCatalog } from "./provider-registry.ts"
  * The normalized result of one status request.
  */
 export type ProviderStatusResult =
-  | { readonly status: "loaded"; readonly pillText: string; readonly detailText: string }
+  | {
+      readonly status: "loaded"
+      readonly pillText: string
+      readonly detailText: string
+      readonly detailTitle?: string
+    }
   | { readonly status: "failed"; readonly error: ErrorDetail }
   | { readonly status: "unsupported" }
 

@@ -33,14 +33,16 @@ interface ProviderAdapter {
 interface ProviderStatusPayload {
   readonly pillText: string
   readonly detailText: string
+  readonly detailTitle?: string
 }
 ```
 
 - `providerID` must be a non-empty string matching the active model's provider ID exactly.
-- `pillText` is one line; `detailText` may contain line breaks. The core never reinterprets
-  provider values.
+- `pillText` is one line; `detailText` may contain line breaks; optional `detailTitle` is
+  an adapter-supplied one-line dialog title. The core never reinterprets provider values.
 - `validateProviderStatusPayload(value)` rejects non-strings, empty/whitespace-only text,
-  and `pillText` containing `\r` or `\n`; valid text is returned without rewriting.
+  and `pillText` or `detailTitle` containing `\r` or `\n`; an absent `detailTitle` stays
+  absent. Valid text is returned without rewriting.
 - `assertProviderAdapter(value)` checks the structural contract at registration time.
 
 ### `provider-registry.ts`
@@ -59,7 +61,7 @@ Canonical result types and decoders shared across the RPC boundary:
 
 ```ts
 type ProviderStatusResult =
-  | { status: "loaded"; pillText: string; detailText: string }
+  | { status: "loaded"; pillText: string; detailText: string; detailTitle?: string }
   | { status: "failed"; error: ErrorDetail }
   | { status: "unsupported" }
 ```
@@ -93,18 +95,18 @@ The complete pill/dialog state machine:
 type SubscriptionState =
   | { kind: "hidden" }
   | { kind: "retrieving" }
-  | { kind: "loaded"; pillText; detailText; lastSuccessAt }
+  | { kind: "loaded"; pillText; detailText; detailTitle?; lastSuccessAt }
   | { kind: "failed"; error }
-  | { kind: "stale"; pillText; detailText; error; lastSuccessAt }
+  | { kind: "stale"; pillText; detailText; detailTitle?; error; lastSuccessAt }
 ```
 
 - `isDialogOpenable(state)` — true only for `loaded`, `failed`, and `stale`.
 - `applyFetchSuccess(state, payload, lastSuccessAt)` — hidden stays hidden; otherwise moves
-  to `loaded` with the new text and timestamp.
+  to `loaded` with the new text, optional adapter title, and timestamp.
 - `applyFetchFailure(state, error)` — hidden stays hidden; `loaded`/`stale` moves to
-  `stale`, preserving the last `pillText`, `detailText`, and `lastSuccessAt` while storing
-  the new error; `retrieving`/`failed` becomes `failed` with the error (a first-retrieval
-  or repeated failure never invents a snapshot).
+  `stale`, preserving the last `pillText`, `detailText`, optional `detailTitle`, and
+  `lastSuccessAt` while storing the new error; `retrieving`/`failed` becomes `failed` with
+  the error (a first-retrieval or repeated failure never invents a snapshot).
 - Helpers `hiddenState()` and `retrievingState()` return the initial states.
 
 ### `subscription-controller.ts`

@@ -1,5 +1,6 @@
 import { DEEPSEEK_PROVIDER_ID } from "../providers/deepseek/index.ts"
 import { createProductionAdapters } from "../providers/index.ts"
+import { ZAI_CODING_PLAN_PROVIDER_ID } from "../providers/zai-coding-plan/index.ts"
 import { resolveOpenCodeApiKey } from "./credentials.ts"
 import { createServerPlugin } from "./plugin.ts"
 
@@ -15,6 +16,14 @@ export default createServerPlugin({
           resolveApiKey: (signal) => resolveOpenCodeApiKey(context, DEEPSEEK_PROVIDER_ID, signal),
         },
         fetch: (url, init) => globalThis.fetch(url, init),
+      },
+      zaiCodingPlan: {
+        credentials: {
+          resolveApiKey: (signal) =>
+            resolveOpenCodeApiKey(context, ZAI_CODING_PLAN_PROVIDER_ID, signal),
+        },
+        fetch: (url, init) => globalThis.fetch(url, init),
+        clock: () => Date.now(),
       },
     }),
 })

@@ -8,10 +8,12 @@ opens a details dialog on demand, and lets the user configure how often status i
 refreshed. Provider-specific logic lives in built-in adapters; the core, server, RPC, and
 GUI are provider-agnostic.
 
-The repository currently ships the complete pill lifecycle foundation and one built-in
-production adapter for the official DeepSeek provider (`deepseek`), which displays the
-account's prepaid DeepSeek Open Platform API balance. A test-only fixture adapter under
-`tests/fixtures/` supports manual validation and is never published.
+The repository currently ships the complete pill lifecycle foundation and two built-in
+production adapters: the official DeepSeek provider (`deepseek`), which displays the
+account's prepaid DeepSeek Open Platform API balance, and the official Z.AI Coding Plan
+provider (`zai-coding-plan`), which displays the GLM Coding Plan subscription's 5-hour and
+weekly credit windows. A test-only fixture adapter under `tests/fixtures/` supports manual
+validation and is never published.
 
 ## Features
 
@@ -41,14 +43,17 @@ account's prepaid DeepSeek Open Platform API balance. A test-only fixture adapte
 
 ### Details dialog
 
-- Loaded state: title `Subscription status`, body is the adapter's `detailText`, rendered
-  as plain text with preserved line breaks and wrapping (no Markdown or HTML).
+- Loaded state: the title is the adapter-supplied subscription name when the payload
+  provides one (for example `GLM Coding Plan Lite`), otherwise the generic
+  `Subscription status`; the body is the adapter's `detailText`, rendered as plain text
+  with preserved line breaks and wrapping (no Markdown or HTML).
 - Failed state: title `Subscription data unavailable`, body is the safe error message, or
   the fixed fallback `Subscription data could not be retrieved.` when the message is empty
   or whitespace-only.
-- Stale state: title `Subscription status (stale)`, body is the last successful
-  `detailText`, then the error reason, then `Last successful update: <localized time>`
-  separated by blank lines.
+- Stale state: the title keeps the adapter-supplied subscription name when present,
+  otherwise `Subscription status (stale)`; the body is the last successful `detailText`,
+  then the error reason, then `Last successful update: <localized time>` separated by
+  blank lines.
 - While a dialog is open for the same target, a scheduled refresh updates its content in
   place without closing or reopening it.
 - The dialog closes when the user activates `Close`, presses Escape, or clicks outside it.
@@ -255,6 +260,99 @@ Official DeepSeek references used for the adapter:
 [Error Codes](https://api-docs.deepseek.com/quick_start/error_codes/), and
 [Integrate with OpenCode](https://api-docs.deepseek.com/quick_start/agent_integrations/opencode/).
 
+### Z.AI Coding Plan (`zai-coding-plan`)
+
+The built-in adapter is active only for the official provider identifier
+`zai-coding-plan` — personal GLM Coding Plan subscriptions (Lite/Pro/Max). Other providers
+stay hidden, including Z.AI's separate pay-as-you-go API provider (`zai`) and any proxy
+provider. Team Coding Plans are not supported and are not specially detected: if the
+quota service answers for such a key, the response displays under the general rules with
+the generic `GLM Coding Plan` title for an unrecognized tier.
+
+The subscription is metered in credits over a rolling 5-hour window and a weekly window.
+The quota service is undocumented and has drifted before, so the adapter classifies every
+unrecognized response shape as a safe unexpected-response failure.
+
+#### Pill and details
+
+- **Pill** (loaded): `5h usage: <N>%` — the used percentage of the 5-hour window exactly
+  as reported (`5h usage: 4%`, fractional values like `5h usage: 4.5%` are shown as
+  reported). The weekly window never appears in the pill.
+- **Details title** (loaded and stale): `GLM Coding Plan Lite`, `GLM Coding Plan Pro`, or
+  `GLM Coding Plan Max` from the reported tier; an unrecognized or missing tier shows
+  `GLM Coding Plan`.
+- **Details**: the mandatory 5-hour block and, when Z.AI reports it, the weekly block,
+  separated by one blank line with no trailing newline. Credit figures group thousands
+  with commas; percentages are shown as reported; reset lines combine a relative countdown
+  with an absolute UTC instant (locale-independent, no `Intl`):
+
+```text
+5-hour window
+Used: 98 / 2,000 credits (4%)
+Resets in 2h 15m (2026-12-14 19:34 UTC)
+
+Weekly window
+Used: 1,757 / 10,000 credits (17%)
+Resets in 2d 5h 18m (2026-12-16 22:37 UTC)
+```
+
+The relative countdown reflects the moment of the last successful retrieval and updates at
+the refresh cadence; it does not tick live. When a reset is less than a minute away or has
+elapsed, the line shows only the absolute time (`Resets: 2026-12-14 19:34 UTC`).
+
+#### Strict response validation
+
+Z.AI answers with a JSON envelope inside HTTP 200, and rejections arrive inside
+successful HTTP responses, so outcomes are classified envelope-first:
+
+- success requires `success: true` and `code: 200`;
+- envelope code `1000` (or HTTP 401/403) means the key was rejected; code `1113` means
+  the key has no associated personal GLM Coding Plan; both codes are recognized
+  regardless of the `success` flag; any other failed envelope is an unexpected response;
+- `data.limits` must be a non-empty array; only `CREDIT_LIMIT` entries with the exact
+  window pairs `{unit: 3, number: 5}` (5 hours) and `{unit: 6, number: 1}` (weekly) are
+  recognized — other entry kinds and window pairs are ignored;
+- the 5-hour entry is mandatory; a duplicated or damaged recognized entry (any of
+  `usage`, `currentValue`, `remaining`, `percentage`, `nextResetTime` missing,
+  non-numeric, or negative) fails the whole retrieval; the weekly entry is optional and,
+  when present, must be well-formed;
+- values outside logical ranges (percentage above 100, used credits above the allowance)
+  are displayed exactly as reported; unknown extra fields are ignored.
+
+Legacy token/time entry kinds from older accounts are not supported; such responses fail
+safely with the unexpected-response message.
+
+#### Credentials and request
+
+- The adapter uses the active credential configured for the `zai-coding-plan` provider in
+  OpenCode (an API key entered through the provider connect flow; there is no OAuth).
+  Resolution is per retrieval through the same provider → integration → active connection
+  chain as DeepSeek; nothing is cached or persisted, and a credential change applies no
+  later than the next retrieval.
+- Fixed request: `GET https://api.z.ai/api/monitor/usage/quota/limit` with
+  `Authorization: <apiKey>` (raw key, no `Bearer` prefix), `Accept-Language: en-US,en`,
+  and `Content-Type: application/json`. Provider `settings.baseURL` overrides, proxies,
+  and alternate paths are not used.
+- A hard 10-second timeout bounds the whole retrieval (credential resolution, HTTP,
+  parsing, validation) even if the transport ignores abort; caller cancellation stays
+  invisible. No retries, no cache.
+- Provider-supplied failure descriptions may be non-English and are never surfaced; the
+  API key, headers, and raw bodies never reach the UI, RPC output, errors, or logs.
+
+#### Failure messages
+
+| Condition | Modal message | Optional code |
+|-----------|---------------|---------------|
+| No usable active credential | `Z.AI Coding Plan API key is not configured. Connect the Z.AI Coding Plan provider in OpenCode.` | `zai-coding-plan.credential_missing` |
+| Envelope key rejection (code 1000) inside HTTP 200, or HTTP 401/403 | `Z.AI rejected the API key. Reconnect the Z.AI Coding Plan provider in OpenCode.` | `zai-coding-plan.credential_rejected` |
+| Envelope code 1113 | `The API key is not associated with a GLM Coding Plan.` | `zai-coding-plan.no_plan` |
+| HTTP 429 | `Z.AI rate limit reached. Try again later.` | `zai-coding-plan.rate_limited` |
+| 10-second timeout, network/transport failure, or HTTP 5xx | `Z.AI is temporarily unavailable. Try again later.` | `zai-coding-plan.unavailable` |
+| Malformed/unrecognized response, unknown envelope failure, JSON parse failure, or any other non-200 HTTP status | `Z.AI returned an unexpected usage response.` | `zai-coding-plan.unexpected_response` |
+
+Reference: [GLM Coding Plan Overview](https://docs.z.ai/devpack/overview) and the
+[Integrate Z.AI with OpenCode guide](https://docs.z.ai/devpack/tool/opencode).
+
 ### Other providers
 
 Any provider without a built-in adapter stays hidden and triggers no status request.
@@ -266,7 +364,7 @@ registration in `src/providers/index.ts`; see [src/providers/README.md](src/prov
 ```text
 src/core       framework-free contracts, state machine, controller, settings, error mapping
 src/rpc.ts     shared typed RPC contract (StatusRpc)
-src/providers  built-in production provider catalog and the DeepSeek adapter
+src/providers  built-in production catalog and the DeepSeek / Z.AI Coding Plan adapters
 src/server     plugin setup, registry, status service, OpenCode credential resolver, RPC host
 src/gui        SolidJS GUI: pill projection, dialog, settings, RPC client, runtime composition
 ```
@@ -325,6 +423,10 @@ connection, and select a DeepSeek model. The manual checklist and failure checks
 [specs/002-deepseek-balance-adapter/quickstart.md](specs/002-deepseek-balance-adapter/quickstart.md).
 Never paste a real API key into logs, issues, or chat.
 
+The same setup works for Z.AI Coding Plan: connect the official `zai-coding-plan`
+provider, select a GLM model, and follow
+[specs/003-zai-coding-plan-adapter/quickstart.md](specs/003-zai-coding-plan-adapter/quickstart.md).
+
 ### Fixture adapter
 
 A non-production fixture package validates the foundation UI and lifecycle without a real
@@ -380,22 +482,23 @@ Individual scripts: `bun run typecheck`, `bun run lint`, `bun run depcruise`,
 
 Test layout:
 
-- `tests/contract/` — shared adapter contract suite plus DeepSeek contract coverage;
+- `tests/contract/` — shared adapter contract suite plus DeepSeek and Z.AI Coding Plan
+  contract coverage;
 - `tests/unit/core/` — registry, status decoders, settings validation, controller,
   state transitions;
 - `tests/unit/server/` — plugin composition/factory context, status service, credential
   resolution;
-- `tests/unit/providers/` — production catalog, extensibility, and DeepSeek validation,
-  formatting, client, adapter failures/timeout/abort/leak checks, pill lifecycle, modal
-  behavior, status integration;
+- `tests/unit/providers/` — production catalog, extensibility, and per-adapter validation,
+  formatting, client, adapter failures/timeout/abort/leak checks, modal behavior, status
+  integration for DeepSeek and Z.AI Coding Plan;
 - `tests/unit/gui/` and `tests/ui/` — target runtime, pill projection, dialog/focus
   lifecycle, settings page/store, RPC client, interval changes, setup integration;
 - `tests/helpers/` — deterministic credential, transport, scheduling, and UI fakes.
 
 Package guard (`bun run pack:check`) verifies the expected exports, requires
 `src/server/index.ts`, `src/rpc.ts`, `dist/gui-experimental.cjs`, `package.json`, and the
-built-in DeepSeek adapter files, and rejects `tests/`, `specs/`, `scripts/`, `.specify/`,
-fixtures, and any unexpected production adapter from the tarball.
+built-in DeepSeek and Z.AI Coding Plan adapter files, and rejects `tests/`, `specs/`,
+`scripts/`, `.specify/`, fixtures, and any unexpected production adapter from the tarball.
 
 ### Current verification state
 
@@ -403,6 +506,11 @@ fixtures, and any unexpected production adapter from the tarball.
 - Live validation against a real DeepSeek account is a documented manual step in
   [specs/002-deepseek-balance-adapter/quickstart.md](specs/002-deepseek-balance-adapter/quickstart.md);
   automated tests use deterministic credential and transport doubles.
+- Live validation of the Z.AI Coding Plan adapter against a real connected plan is a
+  documented manual step in
+  [specs/003-zai-coding-plan-adapter/quickstart.md](specs/003-zai-coding-plan-adapter/quickstart.md)
+  and has not been performed yet; automated tests use deterministic doubles and a
+  live-shape response fixture.
 - Manual Desktop validation of the foundation UI/settings with the fixture plugin is
   recorded in
   [specs/001-provider-limits-pill/quickstart.md](specs/001-provider-limits-pill/quickstart.md).

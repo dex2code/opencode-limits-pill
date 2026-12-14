@@ -3,15 +3,16 @@
 Provider adapters are the only place that knows a provider's subscription or balance
 shape. They normalize provider-specific data into display-ready `pillText` and
 `detailText` through the core `ProviderAdapter` contract. The production catalog in
-`src/providers/index.ts` currently registers one built-in adapter: DeepSeek (`deepseek`).
-The test-only fixture adapter lives under `tests/fixtures/` and is never published.
+`src/providers/index.ts` currently registers two built-in adapters: DeepSeek (`deepseek`)
+and Z.AI Coding Plan (`zai-coding-plan`). The test-only fixture adapter lives under
+`tests/fixtures/` and is never published.
 
 ## Production catalog
 
 - `createProductionAdapters(dependencies)` builds the production adapter list.
-- `ProductionAdapterDependencies` currently has one field, `deepseek`, containing the
-  `DeepSeekAdapterDependencies` (credential source + HTTP transport) injected by the
-  server composition root (`src/server/index.ts`).
+- `ProductionAdapterDependencies` currently has two fields: `deepseek` (credential source
+  - HTTP transport) and `zaiCodingPlan` (credential source + HTTP transport + clock),
+    injected by the server composition root (`src/server/index.ts`).
 - Adding a built-in provider means adding a `src/providers/<provider-id>/` module and one
   registration entry in this factory. No GUI, RPC, server, or core changes are required.
 
@@ -137,6 +138,45 @@ HTTP 200 with `is_available: false` produces the loaded `Insufficient balance` p
 - `scripts/check-package.ts` allows `src/providers/deepseek/**` plus
   `src/providers/index.ts` and this README, requires the adapter entry files, and rejects
   `tests/`, `specs/`, `scripts/`, `.specify/`, fixtures, and any other production adapter.
+
+## Z.AI Coding Plan adapter (`src/providers/zai-coding-plan/`)
+
+### Module layout
+
+| File           | Responsibility                                                                                                                                                                                                                                        |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `constants.ts` | Provider ID, fixed quota endpoint/method, 10-second timeout, raw-key authorization and request headers, envelope field names and codes (200/1000/1113), entry type and window pairs, tier map, display labels/separators, safe failure messages/codes |
+| `ports.ts`     | Narrow injected ports: `ZaiCodingPlanCredentialSource`, `ZaiCodingPlanFetch`, `ZaiCodingPlanClock`, `ZaiCodingPlanAdapterDependencies`                                                                                                                |
+| `errors.ts`    | `ZaiCodingPlanFailureKind`, `createZaiCodingPlanFailure(kind)` (throws `ProviderAdapterError` with fixed message + code, no raw cause), `createAbortError()`                                                                                          |
+| `usage.ts`     | Total untrusted-envelope decoder `decodeZaiCodingPlanUsage` → `{ kind: "usage" \| "failure" }` producing `ZaiCodingPlanUsage` / `ZaiCodingPlanWindowUsage`                                                                                            |
+| `format.ts`    | Pure text formatting: `formatZaiCodingPlanPill`, `formatZaiCodingPlanTitle`, `formatZaiCodingPlanDetails`, relative/absolute UTC reset lines, thousands grouping without `Intl`                                                                       |
+| `client.ts`    | `fetchZaiCodingPlanUsage` — fixed-endpoint GET, HTTP status + envelope-first classification, cancellation checks, JSON parsing via injected transport                                                                                                 |
+| `adapter.ts`   | `ZaiCodingPlanUsageAdapter` — per-retrieval credential resolution, one clock read, whole-operation 10-second timeout/cancellation guard, formatted payload with optional `detailTitle`                                                                |
+| `index.ts`     | Public entry: `ZAI_CODING_PLAN_PROVIDER_ID`, `ZAI_CODING_PLAN_USAGE_TIMEOUT_MS`, port types, `createZaiCodingPlanAdapter`                                                                                                                             |
+
+The module imports only `src/core` and its own files; it never imports the OpenCode SDK,
+GUI, server, or RPC, never reads `process.env`, and never logs.
+
+### Behavior summary
+
+- Identity: `providerID = "zai-coding-plan"` (personal GLM Coding Plan only; the
+  pay-as-you-go `zai` provider and Team Plans never match).
+- Request: `GET https://api.z.ai/api/monitor/usage/quota/limit` with
+  `Authorization: <raw key>` (no Bearer), `Accept-Language: en-US,en`,
+  `Content-Type: application/json`; fixed URL, no retries, no cache.
+- Classification is envelope-first: success requires HTTP 200 with `success: true` and
+  `code: 200`; envelope codes 1000/1113 and HTTP 401/403/429/5xx map to their safe
+  failures; anything unrecognized is `unexpected_response`.
+- Only `CREDIT_LIMIT` rows with the window pairs `{unit: 3, number: 5}` and
+  `{unit: 6, number: 1}` are recognized; the 5-hour entry is mandatory, the weekly entry
+  is optional but must be well-formed; recognized values are shown as reported.
+- Output: pill `5h usage: <pct>%`, modal title `GLM Coding Plan [Tier]`, modal blocks
+  with comma-grouped credits and `Resets in <d> <h> <m> (<UTC instant>)` lines; the
+  payload carries the optional `detailTitle` consumed by the dialog.
+- The clock port supplies the retrieval moment for relative countdowns; production
+  injects `() => Date.now()`, tests freeze it.
+- Package guard allows `src/providers/zai-coding-plan/**` (requires `index.ts` and
+  `adapter.ts`).
 
 ## Add a provider
 

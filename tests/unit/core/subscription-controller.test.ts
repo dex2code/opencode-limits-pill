@@ -127,6 +127,60 @@ describe("SubscriptionController", () => {
     })
   })
 
+  it("carries an adapter-supplied detail title into loaded and preserves it in stale", async () => {
+    const { instance, scheduler } = controller(async (attempt) => {
+      if (attempt === 1) {
+        return {
+          status: "loaded",
+          pillText: "5h usage: 4%",
+          detailText: "5-hour window",
+          detailTitle: "GLM Coding Plan Lite",
+        }
+      }
+      throw new ProviderAdapterError("refresh failed")
+    })
+
+    instance.start()
+    await flushMicrotasks()
+    expect(instance.state).toEqual({
+      kind: "loaded",
+      pillText: "5h usage: 4%",
+      detailText: "5-hour window",
+      detailTitle: "GLM Coding Plan Lite",
+      lastSuccessAt: 1_000,
+    })
+
+    scheduler.runNext()
+    await flushMicrotasks()
+    expect(instance.state).toEqual({
+      kind: "stale",
+      pillText: "5h usage: 4%",
+      detailText: "5-hour window",
+      detailTitle: "GLM Coding Plan Lite",
+      error: { message: "refresh failed" },
+      lastSuccessAt: 1_000,
+    })
+  })
+
+  it("keeps a loaded state without a title free of the detailTitle key", async () => {
+    const { instance } = controller(async () => ({
+      status: "loaded",
+      pillText: "42% left",
+      detailText: "detail",
+    }))
+
+    instance.start()
+    await flushMicrotasks()
+
+    expect(instance.state).toEqual({
+      kind: "loaded",
+      pillText: "42% left",
+      detailText: "detail",
+      lastSuccessAt: 1_000,
+    })
+    expect(Object.keys(instance.state)).not.toContain("detailTitle")
+  })
+
   it("aborts an in-flight request and discards its late result on disposal", async () => {
     const pending = deferred<ProviderStatusResult>()
     const { instance, scheduler, client } = controller(() => pending.promise)

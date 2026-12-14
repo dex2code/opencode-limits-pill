@@ -152,7 +152,7 @@ describe("createServerPlugin", () => {
     }
   })
 
-  it("exposes the production server entry with the package id and DeepSeek catalog", async () => {
+  it("exposes the production server entry with the package id and both built-in adapters", async () => {
     const fake = createContext()
     const { default: server } = await import("../../../src/server/index.ts")
     expect(server.id).toBe("opencode-limits-pill")
@@ -162,7 +162,39 @@ describe("createServerPlugin", () => {
     if (handlers === undefined) throw new Error("handlers missing")
 
     await expect(handlers.listProviders({}, callContext())).resolves.toEqual({
-      providerIDs: ["deepseek"],
+      providerIDs: ["deepseek", "zai-coding-plan"],
     })
+  })
+
+  it("passes an adapter-supplied detail title through the status RPC", async () => {
+    const fake = createContext()
+    const titled: ProviderAdapter = {
+      providerID: "provider-a",
+      async fetchStatus() {
+        return { pillText: "42% left", detailText: "detail", detailTitle: "GLM Coding Plan Lite" }
+      },
+    }
+    const plugin = createServerPlugin({ id: "test-plugin", adapters: [titled] })
+    await plugin.setup(fake.context as never)
+    const handlers = fake.registered[0]?.handlers
+    if (handlers === undefined) throw new Error("handlers missing")
+
+    await expect(
+      handlers.fetchStatus({ providerID: "provider-a" }, callContext()),
+    ).resolves.toEqual({
+      status: "loaded",
+      pillText: "42% left",
+      detailText: "detail",
+      detailTitle: "GLM Coding Plan Lite",
+    })
+  })
+
+  it("declares the optional detail title in the fetchStatus output schema", () => {
+    const output = StatusRpc.methods.fetchStatus.output as {
+      properties: Record<string, unknown>
+      required: readonly string[]
+    }
+    expect(output.properties.detailTitle).toEqual({ type: "string", minLength: 1 })
+    expect(output.required).toEqual(["status"])
   })
 })

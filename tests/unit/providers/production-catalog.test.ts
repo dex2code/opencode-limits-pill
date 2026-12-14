@@ -9,6 +9,13 @@ import {
   jsonResponse,
   wireEntry,
 } from "../../helpers/deepseek.ts"
+import {
+  createFakeClock,
+  createFakeCredentialSource as createFakeZaiCredentialSource,
+  createRecordingTransport as createZaiRecordingTransport,
+  liveQuotaResponse,
+  jsonResponse as zaiJsonResponse,
+} from "../../helpers/zai-coding-plan.ts"
 
 const sourceRoot = resolve(process.cwd(), "src")
 const packageRoot = process.cwd()
@@ -29,21 +36,29 @@ function productionAdapters() {
         jsonResponse(balanceResponse([wireEntry()], true)),
       ).fetch,
     },
+    zaiCodingPlan: {
+      credentials: createFakeZaiCredentialSource(),
+      clock: createFakeClock(),
+      fetch: createZaiRecordingTransport(async () => zaiJsonResponse(liveQuotaResponse())).fetch,
+    },
   })
 }
 
 describe("production catalog guard", () => {
-  it("registers only the built-in DeepSeek adapter", async () => {
+  it("registers only the built-in DeepSeek and Z.AI Coding Plan adapters", async () => {
     const adapters = productionAdapters()
-    expect(adapters.map((adapter) => adapter.providerID)).toEqual(["deepseek"])
+    expect(adapters.map((adapter) => adapter.providerID)).toEqual(["deepseek", "zai-coding-plan"])
     const entries = readdirSync(`${sourceRoot}/providers`, { withFileTypes: true })
       .filter((entry) => !entry.name.startsWith("."))
       .map((entry) => entry.name)
       .sort()
-    expect(entries).toEqual(["README.md", "deepseek", "index.ts"])
+    expect(entries).toEqual(["README.md", "deepseek", "index.ts", "zai-coding-plan"])
 
-    const payload = await adapters[0]?.fetchStatus({ signal: new AbortController().signal })
-    expect(payload?.pillText).toBe("$110.00")
+    const deepseekPayload = await adapters[0]?.fetchStatus({ signal: new AbortController().signal })
+    expect(deepseekPayload?.pillText).toBe("$110.00")
+    const zaiPayload = await adapters[1]?.fetchStatus({ signal: new AbortController().signal })
+    expect(zaiPayload?.pillText).toBe("5h usage: 4%")
+    expect(zaiPayload?.detailTitle).toBe("GLM Coding Plan Lite")
   })
 
   it("never imports the test fixture from production source", () => {
