@@ -3,15 +3,17 @@
 Provider adapters are the only place that knows a provider's subscription or balance
 shape. They normalize provider-specific data into display-ready `pillText` and
 `detailText` through the core `ProviderAdapter` contract. The production catalog in
-`src/providers/index.ts` currently registers two built-in adapters: DeepSeek (`deepseek`)
-and Z.AI Coding Plan (`zai-coding-plan`). The test-only fixture adapter lives under
+`src/providers/index.ts` currently registers four built-in adapters: DeepSeek
+(`deepseek`), Z.AI Coding Plan (`zai-coding-plan`), and the two Moonshot AI instances
+(`moonshotai` global, `moonshotai-cn` China). The test-only fixture adapter lives under
 `tests/fixtures/` and is never published.
 
 ## Production catalog
 
 - `createProductionAdapters(dependencies)` builds the production adapter list.
-- `ProductionAdapterDependencies` currently has two fields: `deepseek` (credential source
-  - HTTP transport) and `zaiCodingPlan` (credential source + HTTP transport + clock),
+- `ProductionAdapterDependencies` currently has four fields: `deepseek` (credential source
+  - HTTP transport), `zaiCodingPlan` (credential source + HTTP transport + clock),
+    `moonshotAi` and `moonshotAiCn` (platform + credential source + HTTP transport each),
     injected by the server composition root (`src/server/index.ts`).
 - Adding a built-in provider means adding a `src/providers/<provider-id>/` module and one
   registration entry in this factory. No GUI, RPC, server, or core changes are required.
@@ -177,6 +179,103 @@ GUI, server, or RPC, never reads `process.env`, and never logs.
   injects `() => Date.now()`, tests freeze it.
 - Package guard allows `src/providers/zai-coding-plan/**` (requires `index.ts` and
   `adapter.ts`).
+
+## Moonshot Balance Adapters (`src/providers/moonshot/`)
+
+One shared module instantiated twice — once per platform. Platform variation lives
+entirely in a `MoonshotPlatform` constant; only `src/providers/index.ts` and
+`src/server/index.ts` know that there are two instances.
+
+### Module layout
+
+| File           | Responsibility                                                                                                                                                                                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `constants.ts` | Both `MoonshotPlatform` configs (`MOONSHOT_AI_GLOBAL`, `MOONSHOT_AI_CN`), 10-second timeout, HTTP method/headers/status map, wire field names, display labels/separators, insufficient pill copy, safe failure message templates and `<providerID>.<kind>` code suffixes |
+| `ports.ts`     | Narrow injected ports: `MoonshotPlatform`, `MoonshotCredentialSource`, `MoonshotFetch` request/response shapes, `MoonshotAdapterDependencies`                                                                                                                            |
+| `errors.ts`    | `createMoonshotFailure(platform, kind)` (`ProviderAdapterError` with the platform's fixed message and stable code, no raw cause), `createAbortError()`                                                                                                                   |
+| `balance.ts`   | Strict untrusted-envelope decoder `decodeMoonshotBalance` → `MoonshotBalance` (three finite JSON-number figures carried as reported)                                                                                                                                     |
+| `format.ts`    | Pure text formatting: `formatMoonshotAmount`, `formatMoonshotPill`, `formatMoonshotDetails`; the `availableBalance > 0` sufficiency check is the only derivation                                                                                                         |
+| `client.ts`    | `fetchMoonshotBalance` — platform's fixed-endpoint GET, Bearer authorization, HTTP status classification, cancellation checks, JSON parsing/validation                                                                                                                   |
+| `adapter.ts`   | `MoonshotBalanceAdapter` — per-retrieval credential resolution, whole-operation 10-second timeout/cancellation guard, formatted payload                                                                                                                                  |
+| `index.ts`     | Public entry: `MOONSHOT_AI_GLOBAL`, `MOONSHOT_AI_CN`, `MOONSHOT_BALANCE_TIMEOUT_MS`, port types, `createMoonshotBalanceAdapter(platform, dependencies)`                                                                                                                  |
+
+The module imports only `src/core` and its own files; it never imports the OpenCode SDK,
+GUI, server, or RPC, never reads `process.env`, and never logs.
+
+### Identity, instances, and platform isolation
+
+- Instances: `providerID = "moonshotai"` (global platform, USD/$) and `providerID =
+  "moonshotai-cn"` (China platform, CNY/¥). Only these exact IDs activate an adapter; the
+  Kimi For Coding subscription providers (`kimi-code-plan-global`, `kimi-code-plan-cn`)
+  and every other ID never match.
+- Platform isolation is structural: each instance receives only its own platform's
+  credential source, balance URL, currency, and messages. A global key is never sent to
+  the China endpoint or vice versa; a mismatched key is rejected by the receiving service
+  (HTTP 401) with that platform's key-rejected message.
+- The two providers both declare the `MOONSHOT_API_KEY` environment variable in the
+  OpenCode catalog; environment-backed and stored-key connections are resolved per
+  provider through the same chain as DeepSeek.
+
+### Balance request and response
+
+- Request: `GET <platform balanceUrl>` with `Authorization: Bearer <apiKey>` and
+  `Accept: application/json`. Provider `settings.baseURL` overrides, custom endpoints,
+  and proxies are ignored.
+- The key is resolved on every retrieval, never cached or persisted, and used only in the
+  outgoing authorization header.
+- Strict validation of the untrusted JSON body: plain object; `code` exactly the number
+  `0`; plain-object `data`; `available_balance`, `voucher_balance`, and `cash_balance`
+  each present, JSON numbers, and finite (any sign valid; string figures fail);
+  `scode`, `status`, and unknown fields ignored. Values are carried exactly as reported —
+  no totals are recomputed and no rounding happens.
+- A hard 10-second timeout bounds the whole retrieval (credential resolution, HTTP,
+  parsing, validation) even if the transport ignores abort; caller cancellation rejects
+  with an `AbortError` and is never a visible failure. No retries, no cache.
+
+### Display
+
+- Pill (`availableBalance > 0`): `<symbol><available>` in shortest exact decimal form —
+  `$49.58894` (global) / `¥49.58894` (China). No `Intl`, no rounding, no grouping.
+- Pill (`availableBalance <= 0`): exactly `Insufficient balance` — a loaded payload,
+  never a failure; the pill stays openable.
+- Details: the currency code heading (`USD`/`CNY`), the labelled available/voucher/cash
+  lines (negative cash renders `-$2.5`), one blank line, and exactly one final
+  `Sufficient for API calls: Yes|No` line derived from `availableBalance > 0`. No
+  trailing newline; no `detailTitle` (the generic modal titles stay).
+
+```text
+USD
+Available balance: $49.58894
+Voucher balance: $46.58893
+Cash balance: $3.00001
+
+Sufficient for API calls: Yes
+```
+
+### Failure mapping
+
+| Condition                                                | Message (per platform display name)                               | Code suffix                           |
+| -------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------- |
+| Missing/empty/unresolvable key, key lookup failure       | `Moonshot AI [ (China)] API key is not configured. Connect …`     | `moonshotai[-cn].credential_missing`  |
+| HTTP 401/403 (incl. cross-platform key mismatch)         | `Moonshot AI [ (China)] rejected the API key. Reconnect …`        | `moonshotai[-cn].credential_rejected` |
+| HTTP 429                                                 | `Moonshot AI [ (China)] rate limit reached. Try again later.`     | `moonshotai[-cn].rate_limited`        |
+| 10-second timeout, transport failure, HTTP 5xx           | `Moonshot AI [ (China)] is temporarily unavailable. …`            | `moonshotai[-cn].unavailable`         |
+| Malformed envelope/figures, parse failure, other non-200 | `Moonshot AI [ (China)] returned an unexpected balance response.` | `moonshotai[-cn].unexpected_response` |
+
+Errors never attach raw causes, credentials, headers, response bodies, or
+transport/parse text, and nothing is logged.
+
+### Tests and package guard
+
+- `tests/contract/moonshot-adapter.test.ts` runs the shared adapter contract suite twice
+  (once per platform instance).
+- `tests/unit/providers/moonshot/` covers strict validation, exact per-platform display,
+  HTTP classification, the 10-second timeout (including transports that ignore abort),
+  caller abort, timer cleanup, per-retrieval credential resolution and changes, platform
+  isolation, no retries/cache, leak checks, and server/RPC status integration.
+- `scripts/check-package.ts` allows `src/providers/moonshot/**` (requires `index.ts` and
+  `adapter.ts`) and rejects `tests/`, `specs/`, `scripts/`, `.specify/`, fixtures, and any
+  other production adapter.
 
 ## Add a provider
 

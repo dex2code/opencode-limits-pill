@@ -152,7 +152,7 @@ describe("createServerPlugin", () => {
     }
   })
 
-  it("exposes the production server entry with the package id and both built-in adapters", async () => {
+  it("exposes the production server entry with the package id and all four built-in adapters", async () => {
     const fake = createContext()
     const { default: server } = await import("../../../src/server/index.ts")
     expect(server.id).toBe("opencode-limits-pill")
@@ -162,8 +162,61 @@ describe("createServerPlugin", () => {
     if (handlers === undefined) throw new Error("handlers missing")
 
     await expect(handlers.listProviders({}, callContext())).resolves.toEqual({
-      providerIDs: ["deepseek", "zai-coding-plan"],
+      providerIDs: ["deepseek", "zai-coding-plan", "moonshotai", "moonshotai-cn"],
     })
+  })
+
+  it("wires each Moonshot platform's credential resolver and fetch without a clock", async () => {
+    const fake = createContext()
+    const requestedProviderIDs: string[] = []
+    const context = fake.context as typeof fake.context & {
+      provider?: {
+        get(input: { providerID: string }): Promise<{ data: { integrationID: string | undefined } }>
+      }
+    }
+    context.provider = {
+      async get(input: { providerID: string }) {
+        requestedProviderIDs.push(input.providerID)
+        return { data: { integrationID: undefined } }
+      },
+    }
+    const fetchCalls: unknown[] = []
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = ((...args: unknown[]) => {
+      fetchCalls.push(args)
+      throw new Error("the production fetch must not be reached without a credential")
+    }) as typeof globalThis.fetch
+    try {
+      const { default: server } = await import("../../../src/server/index.ts")
+      await server.setup(context as never)
+      const handlers = fake.registered[0]?.handlers
+      if (handlers === undefined) throw new Error("handlers missing")
+
+      await expect(
+        handlers.fetchStatus({ providerID: "moonshotai" }, callContext()),
+      ).resolves.toMatchObject({
+        status: "failed",
+        error: {
+          message:
+            "Moonshot AI API key is not configured. Connect the Moonshot AI provider in OpenCode.",
+          code: "moonshotai.credential_missing",
+        },
+      })
+      await expect(
+        handlers.fetchStatus({ providerID: "moonshotai-cn" }, callContext()),
+      ).resolves.toMatchObject({
+        status: "failed",
+        error: {
+          message:
+            "Moonshot AI (China) API key is not configured. Connect the Moonshot AI (China) provider in OpenCode.",
+          code: "moonshotai-cn.credential_missing",
+        },
+      })
+      expect(requestedProviderIDs).toEqual(["moonshotai", "moonshotai-cn"])
+      expect(fetchCalls).toHaveLength(0)
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 
   it("passes an adapter-supplied detail title through the status RPC", async () => {

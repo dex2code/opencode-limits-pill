@@ -8,12 +8,14 @@ opens a details dialog on demand, and lets the user configure how often status i
 refreshed. Provider-specific logic lives in built-in adapters; the core, server, RPC, and
 GUI are provider-agnostic.
 
-The repository currently ships the complete pill lifecycle foundation and two built-in
+The repository currently ships the complete pill lifecycle foundation and four built-in
 production adapters: the official DeepSeek provider (`deepseek`), which displays the
-account's prepaid DeepSeek Open Platform API balance, and the official Z.AI Coding Plan
+account's prepaid DeepSeek Open Platform API balance; the official Z.AI Coding Plan
 provider (`zai-coding-plan`), which displays the GLM Coding Plan subscription's 5-hour and
-weekly credit windows. A test-only fixture adapter under `tests/fixtures/` supports manual
-validation and is never published.
+weekly credit windows; and the two official Moonshot AI pay-as-you-go providers
+(`moonshotai` global, `moonshotai-cn` China), which display the prepaid Open Platform
+balance of each platform. A test-only fixture adapter under `tests/fixtures/` supports
+manual validation and is never published.
 
 ## Features
 
@@ -353,6 +355,103 @@ safely with the unexpected-response message.
 Reference: [GLM Coding Plan Overview](https://docs.z.ai/devpack/overview) and the
 [Integrate Z.AI with OpenCode guide](https://docs.z.ai/devpack/tool/opencode).
 
+### Moonshot AI (`moonshotai` and `moonshotai-cn`)
+
+One shared adapter module is instantiated twice: `moonshotai` serves the global Moonshot
+Open Platform and `moonshotai-cn` serves the China platform. Each instance is active only
+for its exact provider identifier; every other provider — including the Kimi For Coding
+subscription providers (`kimi-code-plan-global`, `kimi-code-plan-cn`) — stays hidden
+without any request. Platform isolation is structural: an instance only ever contacts its
+own platform's endpoint with its own credential, so a global key is never sent to the
+China service or vice versa.
+
+Moonshot's Open Platforms use a prepaid pay-as-you-go balance, not a subscription quota.
+The plugin displays the reported figures without inventing percentages, reset/renewal
+dates, token quotas, usage history, or top-up actions.
+
+#### Pill and details
+
+- **Sufficient balance** (`available_balance > 0`): the pill shows the available balance
+  with the platform's currency symbol in the exact reported precision (shortest exact
+  decimal form, no rounding, no grouping): `$49.58894` for the global platform and
+  `¥49.58894` for the China platform.
+- **Insufficient balance** (`available_balance <= 0`, the documented boundary at which
+  inference calls are rejected): the pill shows exactly `Insufficient balance` in the
+  loaded state, remains openable, and is not treated as a failed retrieval. This is the
+  only value the adapter derives.
+- **Details**: the platform currency heading, the three labelled lines, one blank line,
+  and exactly one sufficiency line derived from `availableBalance > 0`:
+
+```text
+USD
+Available balance: $49.58894
+Voucher balance: $46.58893
+Cash balance: $3.00001
+
+Sufficient for API calls: Yes
+```
+
+The China platform renders the same block with the `CNY` heading and `¥` amounts and never
+shows the global platform's figures or currency. Negative amounts render the minus sign
+before the symbol (for example `-$2.5` for negative cash). There is no trailing newline
+and no adapter-supplied modal title.
+
+#### Strict response validation
+
+The balance endpoint response is untrusted input. A response is accepted only when:
+
+- the top-level JSON value is a plain object;
+- `code` is exactly the number `0` (the documented success marker; any other number, a
+  missing or non-numeric `code` fails);
+- `data` is a plain object;
+- `available_balance`, `voucher_balance`, and `cash_balance` are each present, JSON
+  numbers, and finite — any sign is valid, and a string figure fails (unlike DeepSeek);
+- `scode`, `status`, and unknown payload/`data` fields are ignored.
+
+Values are carried exactly as reported: totals are never recalculated, converted, or
+rounded.
+
+#### Credentials, request, and timeout
+
+- Each instance resolves the active credential of its own provider (`moonshotai` or
+  `moonshotai-cn`) on every retrieval — a stored key connection or an active
+  environment-backed connection (`MOONSHOT_API_KEY`) resolved by OpenCode. Nothing is
+  cached or persisted; a credential change or removal applies no later than the next
+  retrieval.
+- Fixed request: `GET https://api.moonshot.ai/v1/users/me/balance` (global) or
+  `GET https://api.moonshot.cn/v1/users/me/balance` (China) with
+  `Authorization: Bearer <apiKey>` and `Accept: application/json`. Provider
+  `settings.baseURL` overrides, custom endpoints, and proxies are not used.
+- No retries and no persistent/cross-request cache inside the adapter; refresh cadence is
+  owned by the GUI controller.
+- A hard 10-second timeout bounds the entire retrieval, including credential resolution,
+  network transfer, and response parsing, even if the injected transport ignores
+  `AbortSignal`. Caller cancellation rejects with an abort error and produces no
+  user-visible failure.
+- The HTTP transport is injected at composition; production uses the runtime's standard
+  `fetch`.
+
+#### Failure messages
+
+All provider failures are safe, fixed English strings per platform; `<Name>` is
+`Moonshot AI` or `Moonshot AI (China)` below.
+
+| Condition | Modal message | Optional code |
+|-----------|---------------|---------------|
+| No usable active credential | `<Name> API key is not configured. Connect the <Name> provider in OpenCode.` | `moonshotai[-cn].credential_missing` |
+| HTTP 401 or 403 (including the documented cross-platform key mismatch) | `<Name> rejected the API key. Reconnect the <Name> provider in OpenCode.` | `moonshotai[-cn].credential_rejected` |
+| HTTP 429 | `<Name> rate limit reached. Try again later.` | `moonshotai[-cn].rate_limited` |
+| 10-second timeout, network/transport failure, or HTTP 5xx | `<Name> is temporarily unavailable. Try again later.` | `moonshotai[-cn].unavailable` |
+| Malformed envelope/figures, JSON parse failure, or any other non-200 HTTP status | `<Name> returned an unexpected balance response.` | `moonshotai[-cn].unexpected_response` |
+
+There is no HTTP 402 kind: a low balance arrives as in-band data (`available_balance <= 0`
+→ loaded `Insufficient balance`), not as an error response, on this endpoint.
+
+Official Moonshot references used for the adapter:
+[global balance endpoint](https://platform.moonshot.ai/docs/api/balance),
+[China balance endpoint](https://platform.moonshot.cn/docs/api/balance), and the
+[platform error reference](https://platform.kimi.ai/docs/api/errors.md).
+
 ### Other providers
 
 Any provider without a built-in adapter stays hidden and triggers no status request.
@@ -364,7 +463,7 @@ registration in `src/providers/index.ts`; see [src/providers/README.md](src/prov
 ```text
 src/core       framework-free contracts, state machine, controller, settings, error mapping
 src/rpc.ts     shared typed RPC contract (StatusRpc)
-src/providers  built-in production catalog and the DeepSeek / Z.AI Coding Plan adapters
+src/providers  built-in production catalog and the DeepSeek / Z.AI Coding Plan / Moonshot adapters
 src/server     plugin setup, registry, status service, OpenCode credential resolver, RPC host
 src/gui        SolidJS GUI: pill projection, dialog, settings, RPC client, runtime composition
 ```
@@ -427,6 +526,10 @@ The same setup works for Z.AI Coding Plan: connect the official `zai-coding-plan
 provider, select a GLM model, and follow
 [specs/003-zai-coding-plan-adapter/quickstart.md](specs/003-zai-coding-plan-adapter/quickstart.md).
 
+For the Moonshot platforms: connect `moonshotai` (global key) and/or `moonshotai-cn`
+(China key), select a Moonshot model of the matching platform, and follow
+[specs/004-moonshot-balance-adapters/quickstart.md](specs/004-moonshot-balance-adapters/quickstart.md).
+
 ### Fixture adapter
 
 A non-production fixture package validates the foundation UI and lifecycle without a real
@@ -482,8 +585,8 @@ Individual scripts: `bun run typecheck`, `bun run lint`, `bun run depcruise`,
 
 Test layout:
 
-- `tests/contract/` — shared adapter contract suite plus DeepSeek and Z.AI Coding Plan
-  contract coverage;
+- `tests/contract/` — shared adapter contract suite plus DeepSeek, Z.AI Coding Plan, and
+  Moonshot contract coverage;
 - `tests/unit/core/` — registry, status decoders, settings validation, controller,
   state transitions;
 - `tests/unit/server/` — plugin composition/factory context, status service, credential
@@ -497,8 +600,9 @@ Test layout:
 
 Package guard (`bun run pack:check`) verifies the expected exports, requires
 `src/server/index.ts`, `src/rpc.ts`, `dist/gui-experimental.cjs`, `package.json`, and the
-built-in DeepSeek and Z.AI Coding Plan adapter files, and rejects `tests/`, `specs/`,
-`scripts/`, `.specify/`, fixtures, and any unexpected production adapter from the tarball.
+built-in DeepSeek, Z.AI Coding Plan, and Moonshot adapter files, and rejects `tests/`,
+`specs/`, `scripts/`, `.specify/`, fixtures, and any unexpected production adapter from
+the tarball.
 
 ### Current verification state
 
@@ -511,6 +615,17 @@ built-in DeepSeek and Z.AI Coding Plan adapter files, and rejects `tests/`, `spe
   [specs/003-zai-coding-plan-adapter/quickstart.md](specs/003-zai-coding-plan-adapter/quickstart.md)
   and has not been performed yet; automated tests use deterministic doubles and a
   live-shape response fixture.
+- Live validation of the Moonshot adapters was performed on 2026-12-14 with the configured
+  official `moonshotai` key: the real balance endpoint returned a documented payload rendered
+  as `$4.96198` with the exact `USD` breakdown and `Sufficient for API calls: Yes`, the
+  cross-platform key mismatch produced the China platform's `credential_rejected` message, and
+  a missing China credential produced `credential_missing`; the key never appeared in any
+  output (see
+  [specs/004-moonshot-balance-adapters/quickstart.md](specs/004-moonshot-balance-adapters/quickstart.md)).
+  The China-platform success path is still a manual step (no `moonshotai-cn` key is
+  configured); the visual Desktop pill check passed on 2026-12-14 with the local worktree
+  plugin. Automated tests use deterministic credential and transport doubles parameterized
+  over both platforms.
 - Manual Desktop validation of the foundation UI/settings with the fixture plugin is
   recorded in
   [specs/001-provider-limits-pill/quickstart.md](specs/001-provider-limits-pill/quickstart.md).

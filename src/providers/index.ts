@@ -1,6 +1,12 @@
 import type { ProviderAdapter } from "../core/index.ts"
 import { createDeepSeekAdapter, type DeepSeekAdapterDependencies } from "./deepseek/index.ts"
 import {
+  createMoonshotBalanceAdapter,
+  MOONSHOT_AI_CN,
+  MOONSHOT_AI_GLOBAL,
+  type MoonshotAdapterDependencies,
+} from "./moonshot/index.ts"
+import {
   createZaiCodingPlanAdapter,
   type ZaiCodingPlanAdapterDependencies,
 } from "./zai-coding-plan/index.ts"
@@ -13,6 +19,10 @@ export interface ProductionAdapterDependencies {
   readonly deepseek: DeepSeekAdapterDependencies
   /** Credential source, HTTP transport, and clock for the built-in Z.AI Coding Plan adapter. */
   readonly zaiCodingPlan: ZaiCodingPlanAdapterDependencies
+  /** Platform, credential source, and HTTP transport for the global Moonshot adapter. */
+  readonly moonshotAi: MoonshotAdapterDependencies
+  /** Platform, credential source, and HTTP transport for the China Moonshot adapter. */
+  readonly moonshotAiCn: MoonshotAdapterDependencies
 }
 
 /**
@@ -31,5 +41,7 @@ export function createProductionAdapters(
   return [
     createDeepSeekAdapter(dependencies.deepseek),
     createZaiCodingPlanAdapter(dependencies.zaiCodingPlan),
+    createMoonshotBalanceAdapter(MOONSHOT_AI_GLOBAL, dependencies.moonshotAi),
+    createMoonshotBalanceAdapter(MOONSHOT_AI_CN, dependencies.moonshotAiCn),
   ]
 }

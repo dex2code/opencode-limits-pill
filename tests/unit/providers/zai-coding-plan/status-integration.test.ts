@@ -5,6 +5,7 @@ import type { ProviderStatusResult, SubscriptionState } from "../../../../src/co
 import { DetailsDialog } from "../../../../src/gui/dialog.tsx"
 import { projectPill } from "../../../../src/gui/pill.ts"
 import { createProductionAdapters } from "../../../../src/providers/index.ts"
+import { MOONSHOT_AI_CN, MOONSHOT_AI_GLOBAL } from "../../../../src/providers/moonshot/index.ts"
 import {
   ZAI_FAILURE_CODES,
   ZAI_FAILURE_MESSAGES,
@@ -90,6 +91,28 @@ async function createHarness(initialKey: string | undefined = secret) {
           fetch: transport.fetch,
           clock: () => TEST_NOW_MS,
         },
+        moonshotAi: {
+          platform: MOONSHOT_AI_GLOBAL,
+          credentials: {
+            resolveApiKey: () => {
+              throw new Error("the moonshot adapters must not be exercised by this harness")
+            },
+          },
+          fetch: () => {
+            throw new Error("the moonshot adapters must not be exercised by this harness")
+          },
+        },
+        moonshotAiCn: {
+          platform: MOONSHOT_AI_CN,
+          credentials: {
+            resolveApiKey: () => {
+              throw new Error("the moonshot adapters must not be exercised by this harness")
+            },
+          },
+          fetch: () => {
+            throw new Error("the moonshot adapters must not be exercised by this harness")
+          },
+        },
       }),
   })
   await plugin.setup(context)
@@ -131,7 +154,7 @@ describe("Z.AI Coding Plan production status integration", () => {
     const harness = await createHarness()
 
     await expect(harness.handlers.listProviders({}, callContext())).resolves.toEqual({
-      providerIDs: ["deepseek", "zai-coding-plan"],
+      providerIDs: ["deepseek", "zai-coding-plan", "moonshotai", "moonshotai-cn"],
     })
 
     const loaded = await fetchResult(harness)

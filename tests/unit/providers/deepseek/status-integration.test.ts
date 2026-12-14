@@ -10,6 +10,7 @@ import {
   DEEPSEEK_PROVIDER_ID,
 } from "../../../../src/providers/deepseek/constants.ts"
 import { createProductionAdapters } from "../../../../src/providers/index.ts"
+import { MOONSHOT_AI_CN, MOONSHOT_AI_GLOBAL } from "../../../../src/providers/moonshot/index.ts"
 import { resolveOpenCodeApiKey } from "../../../../src/server/credentials.ts"
 import { createServerPlugin } from "../../../../src/server/plugin.ts"
 import {
@@ -87,6 +88,28 @@ async function createHarness(initialKey: string | undefined = secret) {
           },
           clock: () => 0,
         },
+        moonshotAi: {
+          platform: MOONSHOT_AI_GLOBAL,
+          credentials: {
+            resolveApiKey: () => {
+              throw new Error("the moonshot adapters must not be exercised by this harness")
+            },
+          },
+          fetch: () => {
+            throw new Error("the moonshot adapters must not be exercised by this harness")
+          },
+        },
+        moonshotAiCn: {
+          platform: MOONSHOT_AI_CN,
+          credentials: {
+            resolveApiKey: () => {
+              throw new Error("the moonshot adapters must not be exercised by this harness")
+            },
+          },
+          fetch: () => {
+            throw new Error("the moonshot adapters must not be exercised by this harness")
+          },
+        },
       }),
   })
   await plugin.setup(context)
@@ -128,7 +151,7 @@ describe("DeepSeek production status integration", () => {
     const harness = await createHarness()
 
     await expect(harness.handlers.listProviders({}, callContext())).resolves.toEqual({
-      providerIDs: ["deepseek", "zai-coding-plan"],
+      providerIDs: ["deepseek", "zai-coding-plan", "moonshotai", "moonshotai-cn"],
     })
 
     const loaded = await fetchResult(harness)

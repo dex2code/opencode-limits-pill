@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import { createProductionAdapters } from "../../../src/providers/index.ts"
+import { MOONSHOT_AI_CN, MOONSHOT_AI_GLOBAL } from "../../../src/providers/moonshot/index.ts"
 import {
   balanceResponse,
   createFakeCredentialSource,
@@ -9,6 +10,7 @@ import {
   jsonResponse,
   wireEntry,
 } from "../../helpers/deepseek.ts"
+import { createMoonshotTestDependencies } from "../../helpers/moonshot.ts"
 import {
   createFakeClock,
   createFakeCredentialSource as createFakeZaiCredentialSource,
@@ -41,24 +43,37 @@ function productionAdapters() {
       clock: createFakeClock(),
       fetch: createZaiRecordingTransport(async () => zaiJsonResponse(liveQuotaResponse())).fetch,
     },
+    moonshotAi: createMoonshotTestDependencies(MOONSHOT_AI_GLOBAL),
+    moonshotAiCn: createMoonshotTestDependencies(MOONSHOT_AI_CN),
   })
 }
 
 describe("production catalog guard", () => {
-  it("registers only the built-in DeepSeek and Z.AI Coding Plan adapters", async () => {
+  it("registers exactly the four built-in production adapters", async () => {
     const adapters = productionAdapters()
-    expect(adapters.map((adapter) => adapter.providerID)).toEqual(["deepseek", "zai-coding-plan"])
+    expect(adapters.map((adapter) => adapter.providerID)).toEqual([
+      "deepseek",
+      "zai-coding-plan",
+      "moonshotai",
+      "moonshotai-cn",
+    ])
     const entries = readdirSync(`${sourceRoot}/providers`, { withFileTypes: true })
       .filter((entry) => !entry.name.startsWith("."))
       .map((entry) => entry.name)
       .sort()
-    expect(entries).toEqual(["README.md", "deepseek", "index.ts", "zai-coding-plan"])
+    expect(entries).toEqual(["README.md", "deepseek", "index.ts", "moonshot", "zai-coding-plan"])
 
     const deepseekPayload = await adapters[0]?.fetchStatus({ signal: new AbortController().signal })
     expect(deepseekPayload?.pillText).toBe("$110.00")
     const zaiPayload = await adapters[1]?.fetchStatus({ signal: new AbortController().signal })
     expect(zaiPayload?.pillText).toBe("5h usage: 4%")
     expect(zaiPayload?.detailTitle).toBe("GLM Coding Plan Lite")
+    const moonshotPayload = await adapters[2]?.fetchStatus({ signal: new AbortController().signal })
+    expect(moonshotPayload?.pillText).toBe("$49.58894")
+    const moonshotCnPayload = await adapters[3]?.fetchStatus({
+      signal: new AbortController().signal,
+    })
+    expect(moonshotCnPayload?.pillText).toBe("¥49.58894")
   })
 
   it("never imports the test fixture from production source", () => {
@@ -67,6 +82,12 @@ describe("production catalog guard", () => {
       return text.includes("tests/fixtures") || text.includes("TestAdapter")
     })
     expect(offenders).toEqual([])
+  })
+
+  it("keeps the moonshot module entry files required by the package guard", () => {
+    for (const required of ["index.ts", "adapter.ts"]) {
+      expect(existsSync(`${sourceRoot}/providers/moonshot/${required}`)).toBe(true)
+    }
   })
 
   it("publishes only source and build output", () => {
