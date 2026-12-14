@@ -19,7 +19,7 @@ describe("MoonshotBalanceAdapter", () => {
 
       const payload = await adapter.fetchStatus({ signal: new AbortController().signal })
 
-      expect(payload.pillText).toBe(`${platform.currencySymbol}49.58894`)
+      expect(payload.pillText).toBe(`${platform.currencySymbol}49.59`)
     }
   })
 
@@ -47,9 +47,9 @@ describe("MoonshotBalanceAdapter", () => {
       expect(payload.detailText).toBe(
         [
           platform.currencyCode,
-          `Available balance: ${platform.currencySymbol}49.58894`,
-          `Voucher balance: ${platform.currencySymbol}46.58893`,
-          `Cash balance: ${platform.currencySymbol}3.00001`,
+          `Available balance: ${platform.currencySymbol}49.59`,
+          `Voucher balance: ${platform.currencySymbol}46.59`,
+          `Cash balance: ${platform.currencySymbol}3.00`,
           "",
           "Sufficient for API calls: Yes",
         ].join("\n"),

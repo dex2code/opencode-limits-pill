@@ -182,13 +182,13 @@ describe("Moonshot production status integration", () => {
     })
 
     const loaded = await fetchResult(harness, MOONSHOT_AI_GLOBAL)
-    expect(loaded).toMatchObject({ status: "loaded", pillText: "$49.58894" })
+    expect(loaded).toMatchObject({ status: "loaded", pillText: "$49.59" })
     if (loaded.status !== "loaded") throw new Error("expected loaded")
     expect(loaded.detailText).toContain("USD")
     expect(loaded.detailText).toContain("Sufficient for API calls: Yes")
 
     const chinaLoaded = await fetchResult(harness, MOONSHOT_AI_CN)
-    expect(chinaLoaded).toMatchObject({ status: "loaded", pillText: "¥49.58894" })
+    expect(chinaLoaded).toMatchObject({ status: "loaded", pillText: "¥49.59" })
     if (chinaLoaded.status !== "loaded") throw new Error("expected loaded")
     expect(chinaLoaded.detailText).toContain("CNY")
     expect(chinaLoaded.detailText).not.toContain("USD")
@@ -218,6 +218,27 @@ describe("Moonshot production status integration", () => {
     })
     if (insufficient.status !== "loaded") throw new Error("expected loaded")
     expect(insufficient.detailText).toContain("Sufficient for API calls: No")
+  })
+
+  it("decides insufficiency from the displayed rounded balance at the boundary", async () => {
+    const harness = await createHarness()
+    harness.setHandler(MOONSHOT_AI_GLOBAL, async () =>
+      jsonResponse(balanceResponse({ available_balance: 0.004 })),
+    )
+
+    const belowCent = await fetchResult(harness, MOONSHOT_AI_GLOBAL)
+    expect(belowCent).toMatchObject({ status: "loaded", pillText: "Insufficient balance" })
+    if (belowCent.status !== "loaded") throw new Error("expected loaded")
+    expect(belowCent.detailText).toContain("Available balance: $0.00")
+    expect(belowCent.detailText).toContain("Sufficient for API calls: No")
+
+    harness.setHandler(MOONSHOT_AI_GLOBAL, async () =>
+      jsonResponse(balanceResponse({ available_balance: 0.006 })),
+    )
+    const oneCent = await fetchResult(harness, MOONSHOT_AI_GLOBAL)
+    expect(oneCent).toMatchObject({ status: "loaded", pillText: "$0.01" })
+    if (oneCent.status !== "loaded") throw new Error("expected loaded")
+    expect(oneCent.detailText).toContain("Sufficient for API calls: Yes")
   })
 
   it("maps every failure mode to the exact safe RPC result without leaking data", async () => {
@@ -289,7 +310,7 @@ describe("Moonshot production status integration", () => {
     harness.setKey(MOONSHOT_AI_CN, "china-only-key")
 
     const globalResult = await fetchResult(harness, MOONSHOT_AI_GLOBAL)
-    expect(globalResult).toMatchObject({ status: "loaded", pillText: "$49.58894" })
+    expect(globalResult).toMatchObject({ status: "loaded", pillText: "$49.59" })
     const [globalFixture, chinaFixture] = harness.fixtures
     expect(globalFixture?.transport.calls).toHaveLength(1)
     expect(globalFixture?.transport.calls[0]?.url).toBe(MOONSHOT_AI_GLOBAL.balanceUrl)
@@ -297,7 +318,7 @@ describe("Moonshot production status integration", () => {
     expect(chinaFixture?.transport.calls).toHaveLength(0)
 
     const chinaResult = await fetchResult(harness, MOONSHOT_AI_CN)
-    expect(chinaResult).toMatchObject({ status: "loaded", pillText: "¥49.58894" })
+    expect(chinaResult).toMatchObject({ status: "loaded", pillText: "¥49.59" })
     if (chinaResult.status !== "loaded") throw new Error("expected loaded")
     expect(chinaResult.detailText).toContain("CNY")
     expect(chinaFixture?.transport.calls).toHaveLength(1)

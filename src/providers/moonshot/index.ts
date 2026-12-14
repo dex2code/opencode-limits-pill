@@ -11,6 +11,8 @@ export type {
   MoonshotFetchResponse,
   MoonshotPlatform,
 } from "./ports.ts"
+export type { MoonshotRoundedAmount } from "./round.ts"
+export { roundToHundredths } from "./round.ts"
 
 /**
  * Creates the built-in Moonshot balance adapter for one platform instance.

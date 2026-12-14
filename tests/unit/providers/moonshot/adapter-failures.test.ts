@@ -243,7 +243,7 @@ describe("MoonshotBalanceAdapter failures and security", () => {
     )
     await expect(
       success.fetchStatus({ signal: new AbortController().signal }),
-    ).resolves.toMatchObject({ pillText: "$49.58894" })
+    ).resolves.toMatchObject({ pillText: "$49.59" })
     expect(vi.getTimerCount()).toBe(0)
 
     const failure = createMoonshotBalanceAdapter(

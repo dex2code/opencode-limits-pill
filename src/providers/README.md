@@ -194,7 +194,8 @@ entirely in a `MoonshotPlatform` constant; only `src/providers/index.ts` and
 | `ports.ts`     | Narrow injected ports: `MoonshotPlatform`, `MoonshotCredentialSource`, `MoonshotFetch` request/response shapes, `MoonshotAdapterDependencies`                                                                                                                            |
 | `errors.ts`    | `createMoonshotFailure(platform, kind)` (`ProviderAdapterError` with the platform's fixed message and stable code, no raw cause), `createAbortError()`                                                                                                                   |
 | `balance.ts`   | Strict untrusted-envelope decoder `decodeMoonshotBalance` → `MoonshotBalance` (three finite JSON-number figures carried as reported)                                                                                                                                     |
-| `format.ts`    | Pure text formatting: `formatMoonshotAmount`, `formatMoonshotPill`, `formatMoonshotDetails`; the `availableBalance > 0` sufficiency check is the only derivation                                                                                                         |
+| `round.ts`     | `roundToHundredths` — exact-decimal arithmetic rounding to hundredths (halves away from zero on the reported decimal) → `MoonshotRoundedAmount` (`display` + `isPositive`)                                                                                               |
+| `format.ts`    | Pure text formatting: `formatMoonshotAmount`, `formatMoonshotPill`, `formatMoonshotDetails` over the rounded figures; the rounded-value sufficiency check is the only derivation                                                                                         |
 | `client.ts`    | `fetchMoonshotBalance` — platform's fixed-endpoint GET, Bearer authorization, HTTP status classification, cancellation checks, JSON parsing/validation                                                                                                                   |
 | `adapter.ts`   | `MoonshotBalanceAdapter` — per-retrieval credential resolution, whole-operation 10-second timeout/cancellation guard, formatted payload                                                                                                                                  |
 | `index.ts`     | Public entry: `MOONSHOT_AI_GLOBAL`, `MOONSHOT_AI_CN`, `MOONSHOT_BALANCE_TIMEOUT_MS`, port types, `createMoonshotBalanceAdapter(platform, dependencies)`                                                                                                                  |
@@ -227,27 +228,32 @@ GUI, server, or RPC, never reads `process.env`, and never logs.
   `0`; plain-object `data`; `available_balance`, `voucher_balance`, and `cash_balance`
   each present, JSON numbers, and finite (any sign valid; string figures fail);
   `scode`, `status`, and unknown fields ignored. Values are carried exactly as reported —
-  no totals are recomputed and no rounding happens.
+  no totals are recomputed; rounding happens only when amounts are rendered for display.
 - A hard 10-second timeout bounds the whole retrieval (credential resolution, HTTP,
   parsing, validation) even if the transport ignores abort; caller cancellation rejects
   with an `AbortError` and is never a visible failure. No retries, no cache.
 
 ### Display
 
-- Pill (`availableBalance > 0`): `<symbol><available>` in shortest exact decimal form —
-  `$49.58894` (global) / `¥49.58894` (China). No `Intl`, no rounding, no grouping.
-- Pill (`availableBalance <= 0`): exactly `Insufficient balance` — a loaded payload,
-  never a failure; the pill stays openable.
+- Pill (the displayed available balance is above zero): `<symbol><available>` rounded to
+  two decimals by arithmetic rounding (halves away from zero on the reported decimal) and
+  rendered with exactly two fractional digits — `$49.59` (global) / `¥49.59` (China).
+  No `Intl`, no grouping, no exponent notation.
+- Pill (the displayed available balance is `0.00`): exactly `Insufficient balance` — a
+  loaded payload, never a failure; the pill stays openable. The verdict uses the same
+  rounded figure the user sees (a reported `0.004` displays `$0.00` and is insufficient;
+  `0.006` displays `$0.01` and is sufficient).
 - Details: the currency code heading (`USD`/`CNY`), the labelled available/voucher/cash
-  lines (negative cash renders `-$2.5`), one blank line, and exactly one final
-  `Sufficient for API calls: Yes|No` line derived from `availableBalance > 0`. No
+  lines rounded the same way (negative cash renders `-$2.50`; a negative amount that
+  rounds to zero renders `0.00` without a minus), one blank line, and exactly one final
+  `Sufficient for API calls: Yes|No` line derived from the rounded available balance. No
   trailing newline; no `detailTitle` (the generic modal titles stay).
 
 ```text
 USD
-Available balance: $49.58894
-Voucher balance: $46.58893
-Cash balance: $3.00001
+Available balance: $49.59
+Voucher balance: $46.59
+Cash balance: $3.00
 
 Sufficient for API calls: Yes
 ```

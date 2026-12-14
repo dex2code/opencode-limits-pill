@@ -105,10 +105,10 @@ describe("adapter extensibility", () => {
     expect(zaiPayload?.pillText).toBe("5h usage: 4%")
     expect(zaiPayload?.detailTitle).toBe("GLM Coding Plan Lite")
     const moonshotPayload = await adapters[2]?.fetchStatus({ signal: new AbortController().signal })
-    expect(moonshotPayload?.pillText).toBe("$49.58894")
+    expect(moonshotPayload?.pillText).toBe("$49.59")
     const moonshotCnPayload = await adapters[3]?.fetchStatus({
       signal: new AbortController().signal,
     })
-    expect(moonshotCnPayload?.pillText).toBe("¥49.58894")
+    expect(moonshotCnPayload?.pillText).toBe("¥49.59")
   })
 })

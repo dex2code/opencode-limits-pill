@@ -17,25 +17,41 @@ function balance(figures: Parameters<typeof balanceResponse>[0] = {}): MoonshotB
 }
 
 describe("formatMoonshotPill", () => {
-  it("formats the documented example with each platform's symbol and full precision", () => {
-    expect(formatMoonshotPill(balance(), MOONSHOT_AI_GLOBAL)).toBe("$49.58894")
-    expect(formatMoonshotPill(balance(), MOONSHOT_AI_CN)).toBe("¥49.58894")
+  it("formats the documented example rounded to hundredths with each platform's symbol", () => {
+    expect(formatMoonshotPill(balance(), MOONSHOT_AI_GLOBAL)).toBe("$49.59")
+    expect(formatMoonshotPill(balance(), MOONSHOT_AI_CN)).toBe("¥49.59")
   })
 
-  it("renders amounts in shortest exact decimal form without trailing zeros", () => {
-    expect(formatMoonshotPill(balance({ available_balance: 8 }), MOONSHOT_AI_GLOBAL)).toBe("$8")
-    expect(formatMoonshotPill(balance({ available_balance: 0.5 }), MOONSHOT_AI_GLOBAL)).toBe("$0.5")
-    expect(formatMoonshotPill(balance({ available_balance: 100 }), MOONSHOT_AI_CN)).toBe("¥100")
+  it("renders rounded amounts with fixed two decimals including trailing zeros", () => {
+    expect(formatMoonshotPill(balance({ available_balance: 8 }), MOONSHOT_AI_GLOBAL)).toBe("$8.00")
+    expect(formatMoonshotPill(balance({ available_balance: 2.123456 }), MOONSHOT_AI_GLOBAL)).toBe(
+      "$2.12",
+    )
+    expect(formatMoonshotPill(balance({ available_balance: 2.1 }), MOONSHOT_AI_GLOBAL)).toBe(
+      "$2.10",
+    )
+    expect(formatMoonshotPill(balance({ available_balance: 100 }), MOONSHOT_AI_CN)).toBe("¥100.00")
   })
 
-  it("never applies grouping or extra fraction digits", () => {
+  it("rounds halves away from zero on the reported decimal, including binary artifacts", () => {
+    expect(formatMoonshotPill(balance({ available_balance: 2.125 }), MOONSHOT_AI_GLOBAL)).toBe(
+      "$2.13",
+    )
+    expect(formatMoonshotPill(balance({ available_balance: 2.675 }), MOONSHOT_AI_GLOBAL)).toBe(
+      "$2.68",
+    )
+  })
+
+  it("never applies grouping, extra fraction digits, or exponent notation", () => {
     const pill = formatMoonshotPill(
       balance({ available_balance: 12345.678901 }),
       MOONSHOT_AI_GLOBAL,
     )
-    expect(pill).toBe("$12345.678901")
+    expect(pill).toBe("$12345.68")
     expect(pill).not.toContain(",")
     expect(pill).not.toContain(" ")
+    const huge = formatMoonshotPill(balance({ available_balance: 1e21 }), MOONSHOT_AI_GLOBAL)
+    expect(huge).toBe("$1000000000000000000000.00")
   })
 
   it.each([
@@ -56,7 +72,16 @@ describe("formatMoonshotPill", () => {
       balance({ available_balance: 10, cash_balance: -2.5 }),
       MOONSHOT_AI_CN,
     )
-    expect(pill).toBe("¥10")
+    expect(pill).toBe("¥10.00")
+  })
+
+  it("re-renders refresh and stale snapshots with the same rounding rule", () => {
+    expect(formatMoonshotPill(balance({ available_balance: 19.996 }), MOONSHOT_AI_GLOBAL)).toBe(
+      "$20.00",
+    )
+    expect(formatMoonshotPill(balance({ available_balance: 20.004 }), MOONSHOT_AI_GLOBAL)).toBe(
+      "$20.00",
+    )
   })
 
   it("stays on one line and never includes quota or reset concepts", () => {
@@ -66,15 +91,15 @@ describe("formatMoonshotPill", () => {
 })
 
 describe("formatMoonshotDetails", () => {
-  it("formats the exact global-platform block with the sufficiency line", () => {
+  it("formats the exact global-platform block with rounded amounts and the sufficiency line", () => {
     const details = formatMoonshotDetails(balance(), MOONSHOT_AI_GLOBAL)
 
     expect(details).toBe(
       [
         "USD",
-        "Available balance: $49.58894",
-        "Voucher balance: $46.58893",
-        "Cash balance: $3.00001",
+        "Available balance: $49.59",
+        "Voucher balance: $46.59",
+        "Cash balance: $3.00",
         "",
         "Sufficient for API calls: Yes",
       ].join("\n"),
@@ -88,9 +113,9 @@ describe("formatMoonshotDetails", () => {
     expect(details).toBe(
       [
         "CNY",
-        "Available balance: ¥49.58894",
-        "Voucher balance: ¥46.58893",
-        "Cash balance: ¥3.00001",
+        "Available balance: ¥49.59",
+        "Voucher balance: ¥46.59",
+        "Cash balance: ¥3.00",
         "",
         "Sufficient for API calls: Yes",
       ].join("\n"),
@@ -108,7 +133,7 @@ describe("formatMoonshotDetails", () => {
       balance({ available_balance: 0 }),
       MOONSHOT_AI_GLOBAL,
     )
-    expect(insufficient).toContain("Available balance: $0")
+    expect(insufficient).toContain("Available balance: $0.00")
     expect(insufficient).toContain("Sufficient for API calls: No")
 
     const negative = formatMoonshotDetails(
@@ -122,7 +147,7 @@ describe("formatMoonshotDetails", () => {
       balance({ available_balance: 10, cash_balance: -2.5 }),
       MOONSHOT_AI_CN,
     )
-    expect(sufficientWithNegativeCash).toContain("Cash balance: -¥2.5")
+    expect(sufficientWithNegativeCash).toContain("Cash balance: -¥2.50")
     expect(sufficientWithNegativeCash).toContain("Sufficient for API calls: Yes")
   })
 
@@ -131,11 +156,11 @@ describe("formatMoonshotDetails", () => {
       balance({ voucher_balance: -1, cash_balance: -2.5 }),
       MOONSHOT_AI_GLOBAL,
     )
-    expect(details).toContain("Voucher balance: -$1")
-    expect(details).toContain("Cash balance: -$2.5")
+    expect(details).toContain("Voucher balance: -$1.00")
+    expect(details).toContain("Cash balance: -$2.50")
   })
 
-  it("keeps full reported precision without grouping or rounding", () => {
+  it("rounds to exactly two decimals without grouping", () => {
     const details = formatMoonshotDetails(
       balance({
         available_balance: 12345.678901,
@@ -144,10 +169,18 @@ describe("formatMoonshotDetails", () => {
       }),
       MOONSHOT_AI_GLOBAL,
     )
-    expect(details).toContain("Available balance: $12345.678901")
-    expect(details).toContain("Voucher balance: $46.58893")
-    expect(details).toContain("Cash balance: $8")
+    expect(details).toContain("Available balance: $12345.68")
+    expect(details).toContain("Voucher balance: $46.59")
+    expect(details).toContain("Cash balance: $8.00")
     expect(details).not.toContain(",")
+  })
+
+  it("shows the same available figure as the pill for the same snapshot", () => {
+    const snapshot = balance({ available_balance: 12.344 })
+    const pill = formatMoonshotPill(snapshot, MOONSHOT_AI_GLOBAL)
+    const details = formatMoonshotDetails(snapshot, MOONSHOT_AI_GLOBAL)
+    expect(pill).toBe("$12.34")
+    expect(details).toContain("Available balance: $12.34")
   })
 
   it("contains exactly one sufficiency line and exactly three labelled lines", () => {
@@ -156,5 +189,32 @@ describe("formatMoonshotDetails", () => {
     expect(details.match(/Available balance:/g)).toHaveLength(1)
     expect(details.match(/Voucher balance:/g)).toHaveLength(1)
     expect(details.match(/Cash balance:/g)).toHaveLength(1)
+  })
+})
+
+describe("displayed-zero verdict alignment", () => {
+  it.each([
+    ["a reported balance slightly above zero", 0.004, "Insufficient balance", "$0.00", "No"],
+    ["a reported balance of exactly zero", 0, "Insufficient balance", "$0.00", "No"],
+    ["a reported balance slightly below zero", -0.001, "Insufficient balance", "$0.00", "No"],
+    ["a reported balance rounding up to one cent", 0.006, "$0.01", "$0.01", "Yes"],
+  ])(
+    "aligns pill and modal verdicts with the displayed figure for %s",
+    (_name, available, pill, modalAvailable, verdict) => {
+      const snapshot = balance({ available_balance: available })
+      expect(formatMoonshotPill(snapshot, MOONSHOT_AI_GLOBAL)).toBe(pill)
+      const details = formatMoonshotDetails(snapshot, MOONSHOT_AI_GLOBAL)
+      expect(details).toContain(`Available balance: ${modalAvailable}`)
+      expect(details).toContain(`Sufficient for API calls: ${verdict}`)
+    },
+  )
+
+  it("never renders a minus sign on a rounded-to-zero negative available balance", () => {
+    const details = formatMoonshotDetails(
+      balance({ available_balance: -0.001 }),
+      MOONSHOT_AI_GLOBAL,
+    )
+    expect(details).toContain("Available balance: $0.00")
+    expect(details).not.toContain("-$")
   })
 })
