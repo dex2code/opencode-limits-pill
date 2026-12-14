@@ -1,5 +1,7 @@
 # opencode-limits-pill
 
+**English** | [Русский](README.ru.md)
+
 A provider-aware subscription and balance pill for OpenCode Desktop. The plugin shows a
 compact status pill above the prompt input for the model selected in the active session,
 opens a details dialog on demand, and lets the user configure how often status is
