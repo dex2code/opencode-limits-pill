@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest"
 import type { ProviderAdapter } from "../../../src/core/index.ts"
-import { productionAdapters } from "../../../src/providers/index.ts"
+import { createProductionAdapters } from "../../../src/providers/index.ts"
 import { createServerPlugin } from "../../../src/server/plugin.ts"
+import {
+  balanceResponse,
+  createFakeCredentialSource,
+  createRecordingTransport,
+  jsonResponse,
+  wireEntry,
+} from "../../helpers/deepseek.ts"
 
 interface Handlers {
   readonly listProviders: (input: unknown, context: unknown) => Promise<unknown>
@@ -60,7 +67,18 @@ describe("adapter extensibility", () => {
     })
   })
 
-  it("ships an empty production adapter catalog", () => {
-    expect(productionAdapters).toEqual([])
+  it("builds the production catalog from injected dependencies", async () => {
+    const adapters = createProductionAdapters({
+      deepseek: {
+        credentials: createFakeCredentialSource(),
+        fetch: createRecordingTransport(async () =>
+          jsonResponse(balanceResponse([wireEntry()], true)),
+        ).fetch,
+      },
+    })
+
+    expect(adapters.map((current) => current.providerID)).toEqual(["deepseek"])
+    const payload = await adapters[0]?.fetchStatus({ signal: new AbortController().signal })
+    expect(payload?.pillText).toBe("$110.00")
   })
 })

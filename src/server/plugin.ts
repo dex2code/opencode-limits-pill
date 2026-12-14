@@ -5,10 +5,11 @@ import { StatusRpc } from "../rpc.ts"
 import { StatusService } from "./status-service.ts"
 
 /**
- * A fixed adapter list or a factory that reads the plugin's options.
+ * A fixed adapter list or a factory that reads the plugin's options and setup context.
  */
 export type AdapterSource =
-  readonly ProviderAdapter[] | ((options: PluginOptions) => readonly ProviderAdapter[])
+  | readonly ProviderAdapter[]
+  | ((options: PluginOptions, context: Plugin.Context) => readonly ProviderAdapter[])
 
 /**
  * The server composition inputs.
@@ -31,7 +32,9 @@ export function createServerPlugin(options: ServerPluginOptions): Plugin.Plugin 
     id: options.id,
     async setup(ctx) {
       const adapters =
-        typeof options.adapters === "function" ? options.adapters(ctx.options) : options.adapters
+        typeof options.adapters === "function"
+          ? options.adapters(ctx.options, ctx)
+          : options.adapters
       const registry = new ProviderRegistry()
       for (const adapter of adapters) registry.register(adapter)
 

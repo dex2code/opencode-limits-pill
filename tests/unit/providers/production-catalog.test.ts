@@ -1,7 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
-import { productionAdapters } from "../../../src/providers/index.ts"
+import { createProductionAdapters } from "../../../src/providers/index.ts"
+import {
+  balanceResponse,
+  createFakeCredentialSource,
+  createRecordingTransport,
+  jsonResponse,
+  wireEntry,
+} from "../../helpers/deepseek.ts"
 
 const sourceRoot = resolve(process.cwd(), "src")
 const packageRoot = process.cwd()
@@ -14,14 +21,29 @@ function sourceFiles(directory: string): string[] {
   })
 }
 
+function productionAdapters() {
+  return createProductionAdapters({
+    deepseek: {
+      credentials: createFakeCredentialSource(),
+      fetch: createRecordingTransport(async () =>
+        jsonResponse(balanceResponse([wireEntry()], true)),
+      ).fetch,
+    },
+  })
+}
+
 describe("production catalog guard", () => {
-  it("contains no concrete production adapter", () => {
-    expect(productionAdapters).toEqual([])
+  it("registers only the built-in DeepSeek adapter", async () => {
+    const adapters = productionAdapters()
+    expect(adapters.map((adapter) => adapter.providerID)).toEqual(["deepseek"])
     const entries = readdirSync(`${sourceRoot}/providers`, { withFileTypes: true })
       .filter((entry) => !entry.name.startsWith("."))
       .map((entry) => entry.name)
       .sort()
-    expect(entries).toEqual(["README.md", "index.ts"])
+    expect(entries).toEqual(["README.md", "deepseek", "index.ts"])
+
+    const payload = await adapters[0]?.fetchStatus({ signal: new AbortController().signal })
+    expect(payload?.pillText).toBe("$110.00")
   })
 
   it("never imports the test fixture from production source", () => {

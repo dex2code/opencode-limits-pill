@@ -113,6 +113,22 @@ describe("createServerPlugin", () => {
     })
   })
 
+  it("passes the plugin setup context to an adapter factory", async () => {
+    const fake = createContext({ providerID: "from-options" })
+    const seen: unknown[] = []
+    const plugin = createServerPlugin({
+      id: "test-plugin",
+      adapters: (options, context) => {
+        seen.push(context)
+        return [adapter(String(options.providerID))]
+      },
+    })
+
+    await plugin.setup(fake.context as never)
+
+    expect(seen).toEqual([fake.context])
+  })
+
   it("rejects an invalid fetchStatus input instead of calling an adapter", async () => {
     const fake = createContext()
     const plugin = createServerPlugin({ id: "test-plugin", adapters: [adapter("provider-a")] })
@@ -136,8 +152,17 @@ describe("createServerPlugin", () => {
     }
   })
 
-  it("exposes the production server entry with the package id and no adapters", async () => {
+  it("exposes the production server entry with the package id and DeepSeek catalog", async () => {
+    const fake = createContext()
     const { default: server } = await import("../../../src/server/index.ts")
     expect(server.id).toBe("opencode-limits-pill")
+
+    await server.setup(fake.context as never)
+    const handlers = fake.registered[0]?.handlers
+    if (handlers === undefined) throw new Error("handlers missing")
+
+    await expect(handlers.listProviders({}, callContext())).resolves.toEqual({
+      providerIDs: ["deepseek"],
+    })
   })
 })
