@@ -214,8 +214,11 @@ and restarts.
 that amendment. A local Git specifier was tried in an isolated temporary HOME.
 `opencode2 plugin add git+file:///...` failed with `NpmInstallFailedError: git dep
 preparation failed`; the CLI passed npm flags to an `opencode` command and reported
-`Unrecognized flag: --force`, `--cache`, and other npm flags. The plugin was never
-installed, so the native add/update/remove path (T049/T050) remains open.
+`Unrecognized flag: --force`, `--cache`, and other npm flags. The path was closed by
+publishing instead: `opencode-limits-pill@0.1.0` was published to the public npm registry,
+and `opencode2 plugin add`, `plugin update`, `plugin remove`, and a reinstall were
+verified against it (see `quickstart.md` §8). The maintainer confirmed the running
+application behaves correctly after the cycle.
 
 **Sources**: [GUI plugins](https://opencode.ai/docs/build/plugins/gui/) — Stored state,
 Reload and updates; [Plugins](https://opencode.ai/docs/plugins/) — removal from config;
@@ -233,6 +236,11 @@ after packaging: use a Git/file specifier if the CLI accepts it, otherwise publi
 prerelease to npm (or a private registry) and run the three commands. Include
 `npm pack --dry-run` in the release check.
 
+**Resolution (2026-12-14)**: The full version `opencode-limits-pill@0.1.0` (not a
+prerelease) was published to npm, and the three native commands plus a reinstall were
+verified against it; `npm pack --dry-run` was part of the release check. The local
+fixture package remains the UI end-to-end path; Git/file specifiers stay untested.
+
 **Rationale**: The spec requires `opencode2 plugin add|update|remove opencode-limits-pill`;
 the GUI docs say users install published packages. Local fixture testing proves the UI
 without publishing; the native command test proves the distribution path.
@@ -249,4 +257,4 @@ without publishing; the native command test proves the distribution path.
 | Plugin-scoped stores survive `opencode2 plugin remove`. | Accepted; the spec assumption and User Story 4 acceptance scenario 4 were amended 2026-12-14 (D9). Reinstall retains the saved interval; runtime cleanup on removal is unaffected. |
 | Provider APIs may have CORS/auth constraints if adapters later move to the GUI. | Adapters are server-side from the start; the GUI only calls RPC. |
 | RPC JSON Schema output is `unknown` in TypeScript. | Add a small runtime decoder and contract tests for every RPC response. |
-| `opencode2 plugin add` may not accept a local tarball. | Test Git/file specifiers, otherwise use a prerelease registry for the lifecycle test. |
+| `opencode2 plugin add` may not accept a local tarball. | Resolved 2026-12-14: the lifecycle was verified against the published `opencode-limits-pill@0.1.0` (quickstart §8); Git/file specifiers remain unsupported. |

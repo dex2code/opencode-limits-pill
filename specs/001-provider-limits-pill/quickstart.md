@@ -223,8 +223,9 @@ through the global `plugins` entry (`tests/fixtures/plugin`, `providerID:
   Desktop restart.
 
 Pass/fail results were reported by the maintainer; exact wall-clock sample values were
-not recorded. T045 and T054 remain open only for the update/remove/reinstall and lifecycle
-rows tracked by T049 and T050.
+not recorded. The update/remove/reinstall and lifecycle rows tracked by T049 and T050 were
+validated on 2026-12-14 against the published `opencode-limits-pill@0.1.0`; see
+"Native lifecycle validation (2026-12-14)" below.
 
 During manual validation `fetchStatus` failed with HTTP 500 and
 `rpc.invalid_output`: OpenCode 2.5.1 disables JSON Schema `pattern` validation by default
@@ -240,12 +241,37 @@ live RPC returned:
 Store retention on removal is confirmed from the OpenCode 2.5.1 source and accepted by
 the amended specification (research D9).
 
-### Native lifecycle attempt
+### Native lifecycle attempt (superseded)
 
 A local Git specifier was tried in an isolated temporary HOME with a private service port.
 `opencode2 plugin add git+file:///...` failed with `NpmInstallFailedError: git dep
 preparation failed`; the CLI passed npm flags to an `opencode` command and reported
-`Unrecognized flag: --force`, `--cache`, and other npm flags. The native add/update/remove
-path therefore remains open. The `Store.global` retention finding is confirmed from the
-OpenCode 2.5.1 source and accepted by the 2026-12-14 specification amendment (research
-D9).
+`Unrecognized flag: --force`, `--cache`, and other npm flags. The path was instead closed
+by publishing to npm; see the next section.
+
+### Native lifecycle validation (2026-12-14)
+
+`opencode-limits-pill@0.1.0` was published to the public npm registry and the native
+commands were run against it (`bun run verify` and `bun run pack:check` passed before
+publish; `npm pack --dry-run` reported 38 files, 39.9 kB). npm's staged publishing showed
+a public `0.0.0-stage` placeholder for about two minutes after the first publish before
+`0.1.0` became `latest` (docs.npmjs.com/staged-publishing). Exact outputs:
+
+- `opencode2 plugin add opencode-limits-pill` → `Plugin "opencode-limits-pill" installed
+  and added to /Users/dexen/.config/opencode/opencode.jsonc`; the config gained the
+  string entry `"plugins": ["opencode-limits-pill"]`.
+- `opencode2 plugin list` → `opencode-limits-pill  0.1.0  opencode-limits-pill`. A list
+  call issued immediately after `add` printed `No plugins found` once (the install races
+  the list); every later call listed the plugin.
+- `opencode2 plugin update opencode-limits-pill` → `No plugin updates available` (0.1.0 is
+  the newest version); the plugin stays installed.
+- `opencode2 plugin remove opencode-limits-pill` → `Plugin "opencode-limits-pill" removed
+  from /Users/dexen/.config/opencode/opencode.jsonc`; the config returned to
+  `"plugins": []` and `opencode2 plugin list` printed `No plugins found`.
+- A reinstall with `opencode2 plugin add opencode-limits-pill` installed the package again
+  and restored `"plugins": ["opencode-limits-pill"]`.
+
+The maintainer then verified the running OpenCode Desktop application and reported
+everything looks correct after the add/update/remove/reinstall cycle. The `Store.global`
+retention finding is confirmed from the OpenCode 2.5.1 source and accepted by the
+2026-12-14 specification amendment (research D9).

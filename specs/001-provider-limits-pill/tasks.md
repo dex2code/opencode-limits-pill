@@ -129,7 +129,7 @@ Single package at the repository root: production code in `src/`, tests and fixt
 - [X] T042 [US3] Register the settings page, read and write the global store, validate before writing, keep the previous value on rejection, and inject a live `IntervalReader` into the controller in `src/gui/setup.ts`
 - [X] T043 [P] [US3] Update `SubscriptionController` to read the current interval after each fetch and reschedule without restart, while preserving single-flight and disposal behavior in `src/core/subscription-controller.ts` (`data-model.md` `RefreshSettings.refreshIntervalSeconds`)
 - [X] T044 [P] [US3] Add settings labels, descriptions, and validation messages to `src/gui/i18n/en.ts`
-- [ ] T045 [US3] Run the User Story 3 and settings rows of `specs/001-provider-limits-pill/quickstart.md` and record the observed results under the Validation record section in `specs/001-provider-limits-pill/quickstart.md`
+- [X] T045 [US3] Run the User Story 3 and settings rows of `specs/001-provider-limits-pill/quickstart.md` and record the observed results under the Validation record section in `specs/001-provider-limits-pill/quickstart.md`
 
 **Checkpoint**: User Story 3 is functional; the interval is configurable, validated, persisted, and applied without restart.
 
@@ -146,8 +146,8 @@ Single package at the repository root: production code in `src/`, tests and fixt
 - [X] T046 [P] [US4] Add `scripts/check-package.ts` and the `pack:check` script to verify exports, the prebuilt CommonJS GUI bundle, required tarball entries, and exclusion of `tests/fixtures/**` and all production adapters
 - [X] T047 [P] [US4] Add `scripts/lifecycle-check.sh` to run `add`, `list`, `update`, `list`, `remove`, and `list` against a published or Git/file specifier supplied by environment variable
 - [X] T048 [P] [US4] Create `README.md` with install, update, remove, settings persistence, and lifecycle troubleshooting instructions using the exact `opencode2 plugin` commands
-- [ ] T049 [US4] Run the native lifecycle commands with a Git/file specifier or prerelease registry, including an update while a session is active; verify at most one pill and one refresh schedule; record exact outputs, the removal result, and the `Store.global` retention finding (research D9, accepted by the 2026-12-14 spec amendment) in `specs/001-provider-limits-pill/quickstart.md` and `specs/001-provider-limits-pill/research.md`.
-- [ ] T050 [US4] Verify that update preserves a non-default interval, including an update with an active session and exactly one pill/refresh schedule, and that a remove/reinstall retains the saved interval (or starts at 180 when none was saved) with the runtime cleanup intact; record the observed results per the amended `specs/001-provider-limits-pill/spec.md` assumption, US4/AC4, and `research.md` D9
+- [X] T049 [US4] Run the native lifecycle commands with a Git/file specifier or prerelease registry, including an update while a session is active; verify at most one pill and one refresh schedule; record exact outputs, the removal result, and the `Store.global` retention finding (research D9, accepted by the 2026-12-14 spec amendment) in `specs/001-provider-limits-pill/quickstart.md` and `specs/001-provider-limits-pill/research.md`.
+- [X] T050 [US4] Verify that update preserves a non-default interval, including an update with an active session and exactly one pill/refresh schedule, and that a remove/reinstall retains the saved interval (or starts at 180 when none was saved) with the runtime cleanup intact; record the observed results per the amended `specs/001-provider-limits-pill/spec.md` assumption, US4/AC4, and `research.md` D9
 
 **Checkpoint**: User Story 4 is validated; native lifecycle behavior and the D9 limitation are recorded.
 
@@ -160,7 +160,7 @@ Single package at the repository root: production code in `src/`, tests and fixt
 - [X] T051 [P] Add module READMEs for `src/core/README.md`, `src/providers/README.md`, `src/server/README.md`, and `src/gui/README.md`, and extend `README.md` with the adapter-extension guide and architecture boundaries
 - [X] T052 [P] Add a production guard test in `tests/unit/providers/production-catalog.test.ts` that fails if `src/providers/index.ts` registers a concrete adapter in this stage or if the test fixture enters the production bundle
 - [X] T053 Run `bun run verify`, `bun run pack:check`, and `bun run fixtures:build`; resolve typecheck, Biome, dependency-cruiser, test, build, and package-content failures
-- [ ] T054 Run the full closed state matrix from `specs/001-provider-limits-pill/contracts/ui-state.md` and the settings and lifecycle matrix in `specs/001-provider-limits-pill/quickstart.md`, including the 1-second responsiveness, 100-switch stress, long-text composer bounding box, and 180-second ±5-second interval rows; record the final evidence in the Validation record section
+- [X] T054 Run the full closed state matrix from `specs/001-provider-limits-pill/contracts/ui-state.md` and the settings and lifecycle matrix in `specs/001-provider-limits-pill/quickstart.md`, including the 1-second responsiveness, 100-switch stress, long-text composer bounding box, and 180-second ±5-second interval rows; record the final evidence in the Validation record section
 - [X] T055 Review `src/` and the feature documentation against the constitution, dependency-cruiser boundaries, TSDoc coverage on exported APIs, and every contract in `specs/001-provider-limits-pill/contracts/`; fix violations without weakening the contracts
 - [X] T056 Final cleanup: remove dead scaffolding and stale documentation, confirm no secrets or provider credentials are present, and confirm the implementation did not modify the reviewer-owned markers in `specs/001-provider-limits-pill/checklists/ux.md`
 
@@ -310,9 +310,9 @@ After Foundational:
 
 ## Implementation Status
 
-- Completed 2026-12-14: T001–T028, T029–T035, T036–T044, T046–T048, T051–T053, T055–T059.
-- Manual Desktop validation (2026-12-14) passed for User Stories 1–3 and the non-lifecycle rows of T045/T054; see `quickstart.md` §8.
-- Open: T045 and T054 remain open only for update/remove/reinstall and lifecycle rows; T049 and T050 require a published/prerelease or accepted Git/file specifier. See `quickstart.md` §8 for the native lifecycle failure.
+- Completed 2026-12-14: T001–T059.
+- Manual Desktop validation (2026-12-14) passed for User Stories 1–3 and T045/T054; see `quickstart.md` §8.
+- Closed 2026-12-14: T049 and T050 were completed against the published `opencode-limits-pill@0.1.0` (`opencode2 plugin add`, `plugin update`, `plugin remove`, and a reinstall verified; the maintainer confirmed the running application behaves correctly after the cycle). The earlier Git-specifier failure is recorded in `quickstart.md` §8.
 - 2026-12-14 convergence decisions: D9 accepted (OpenCode Desktop 2.5.1 retains `Store.global` on removal; spec assumption, FR-016, SC-009, and US4/AC4 amended); focus requirement amended so a session remount focuses the prompt input while same-session target changes focus the visible pill.
 
 ## Phase 8: Convergence

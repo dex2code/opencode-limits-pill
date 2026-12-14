@@ -100,6 +100,10 @@ opencode2 plugin update opencode-limits-pill
 opencode2 plugin remove opencode-limits-pill
 ```
 
+The plugin is published on npm as
+[opencode-limits-pill](https://www.npmjs.com/package/opencode-limits-pill); this lifecycle
+was verified against `0.1.0` on 2026-12-14.
+
 - `add` installs the package and makes both plugin halves available in OpenCode Desktop
   without manual file changes.
 - `update` replaces the plugin code while preserving saved settings and exposing at most
@@ -400,8 +404,11 @@ fixtures, and any unexpected production adapter from the tarball.
 - Manual Desktop validation of the foundation UI/settings with the fixture plugin is
   recorded in
   [specs/001-provider-limits-pill/quickstart.md](specs/001-provider-limits-pill/quickstart.md).
-  The native `add`/`update`/`remove` lifecycle rows remain open pending a published or
-  prerelease package specifier accepted by `opencode2 plugin add`.
+- The native `add`/`update`/`remove` lifecycle was verified on 2026-12-14 against the
+  published `opencode-limits-pill@0.1.0` (same quickstart, §8, "Native lifecycle
+  validation"); the tasks in
+  [specs/001-provider-limits-pill/tasks.md](specs/001-provider-limits-pill/tasks.md) are
+  all complete.
 
 ## License
 
