@@ -2,153 +2,40 @@
 
 **English** | [Русский](README.ru.md)
 
-A provider-aware subscription and balance pill for OpenCode Desktop. The plugin shows a
-compact status pill above the prompt input for the model selected in the active session,
-opens a details dialog on demand, and lets the user configure how often status is
-refreshed. Provider-specific logic lives in built-in adapters; the core, server, RPC, and
-GUI are provider-agnostic.
-
-The repository currently ships the complete pill lifecycle foundation and four built-in
-production adapters: the official DeepSeek provider (`deepseek`), which displays the
-account's prepaid DeepSeek Open Platform API balance; the official Z.AI Coding Plan
-provider (`zai-coding-plan`), which displays the GLM Coding Plan subscription's 5-hour and
-weekly credit windows; and the two official Moonshot AI pay-as-you-go providers
-(`moonshotai` global, `moonshotai-cn` China), which display the prepaid Open Platform
-balance of each platform. A test-only fixture adapter under `tests/fixtures/` supports
-manual validation and is never published.
-
-## Features
-
-### Active-model pill
-
-- The pill is shown only for the routed session and its selected model when the model's
-  `providerID` has a registered adapter.
-- It is hidden when there is no active session, no selected model, or the provider has no
-  adapter. No status request or refresh timer is created in those cases.
-- Switching session, model, variant, or provider disposes the previous target and starts
-  the next one fresh: in-flight requests are aborted, pending timers are cancelled, late
-  responses are ignored, and no previous snapshot is reused.
-- The pill has five states:
-
-| State | Pill label | Visual | Activation |
-|-------|------------|--------|------------|
-| Hidden | no pill | — | — |
-| Retrieving | `Retrieving data...` | `status` icon, no danger/warning tone | does nothing (no dialog) |
-| Loaded | adapter `pillText` | `status` icon | opens the details dialog |
-| Failed | `Failed to get data!` | `circle-x` icon, danger tone | opens the error dialog |
-| Stale | last successful `pillText` | `circle-exclamation` icon, warning tone | opens the last details, error, and last-successful-update note |
-
-- Pill labels stay on one line; the host truncates long text without changing composer
-  geometry.
-- Loading, failed, and stale pills are keyboard-activatable (Enter/Space) as well as
-  clickable.
-
-### Details dialog
-
-- Loaded state: the title is the adapter-supplied subscription name when the payload
-  provides one (for example `GLM Coding Plan Lite`), otherwise the generic
-  `Subscription status`; the body is the adapter's `detailText`, rendered as plain text
-  with preserved line breaks and wrapping (no Markdown or HTML).
-- Failed state: title `Subscription data unavailable`, body is the safe error message, or
-  the fixed fallback `Subscription data could not be retrieved.` when the message is empty
-  or whitespace-only.
-- Stale state: the title keeps the adapter-supplied subscription name when present,
-  otherwise `Subscription status (stale)`; the body is the last successful `detailText`,
-  then the error reason, then `Last successful update: <localized time>` separated by
-  blank lines.
-- While a dialog is open for the same target, a scheduled refresh updates its content in
-  place without closing or reopening it.
-- The dialog closes when the user activates `Close`, presses Escape, or clicks outside it.
-  A session, model, or provider change also closes it; it never opens during `retrieving`.
-- Focus handling: the Close button receives initial focus. On close, focus returns to the
-  pill that opened the dialog while it is still mounted; otherwise it moves to the prompt
-  input. Plugin teardown closes the dialog without restoring focus.
-
-### Refresh scheduling
-
-- A supported target retrieves immediately when it becomes active, then refreshes every
-  180 seconds by default.
-- Refreshes are single-flight: a new retrieval never overlaps an in-flight one; the next
-  refresh is scheduled after the current request settles.
-- Changing the refresh interval reschedules the pending refresh without restarting the
-  app. If a request is in flight, the new interval applies when scheduling the next one.
-- No timer or retrieval exists while no supported target is active.
-- After a successful load, a failed refresh keeps the last successful text and marks the
-  pill stale with the error reason until a later refresh succeeds. A first-retrieval
-  failure shows `Failed to get data!`.
-- Caller cancellation (target switch, teardown, dialog/controller disposal) aborts the
-  request and is never shown as a user-visible failure.
-- The controller owns no timers directly; `Clock`, `Scheduler`, and `IntervalReader` are
-  injected by the GUI setup.
-
-### Settings
-
-The plugin registers a global settings store (`refreshIntervalSeconds`) and a settings
-page titled **Subscription limits** with one row, **Refresh interval**:
-
-- default: 180 seconds;
-- accepted values: plain whole seconds from 30 to 3600 inclusive (leading/trailing
-  whitespace is trimmed; decimals, signs, empty values, and out-of-range numbers are
-  rejected);
-- a rejected draft shows the inline error `Enter a whole number from 30 to 3600.` and
-  keeps the previously stored interval active;
-- accepted values apply immediately and persist across restarts and updates;
-- missing or invalid stored values normalize to 180 seconds;
-- OpenCode Desktop 2.5.1 retains the plugin-scoped `Store.global` when the plugin is
-  removed (research D9), so a reinstall keeps the saved interval, or starts at 180 seconds
-  if none was saved. Removal still leaves no pill, dialog, refresh timer, or in-flight
-  request.
-
-### Install, update, and remove
-
-The native OpenCode lifecycle commands are:
-
-```bash
-opencode2 plugin add opencode-limits-pill
-opencode2 plugin update opencode-limits-pill
-opencode2 plugin remove opencode-limits-pill
-```
-
-The plugin is published on npm as
-[opencode-limits-pill](https://www.npmjs.com/package/opencode-limits-pill); this lifecycle
-was verified against `0.1.0` on 2026-12-14.
-
-- `add` installs the package and makes both plugin halves available in OpenCode Desktop
-  without manual file changes.
-- `update` replaces the plugin code while preserving saved settings and exposing at most
-  one pill and one refresh schedule.
-- `remove` removes the server plugin and GUI runtime, leaving no pill, dialog, or
-  background refresh.
-
-Supported platform: OpenCode Desktop 2.5.1. The GUI plugin API is experimental and pinned
-through `@opencode/plugin@2.5.1`.
+A provider-aware subscription and balance pill for OpenCode Desktop: a compact pill above
+the prompt input for the active session's model, a details dialog on demand, and a
+configurable refresh interval. Provider logic lives in built-in adapters; core, server,
+RPC, and GUI are provider-agnostic. A test-only fixture adapter under `tests/fixtures/`
+supports manual validation and is never published.
 
 ## Supported providers
 
+| Provider             | Provider ID       | Billing model                     | Pill (loaded)                                          | Details modal                          |
+| -------------------- | ----------------- | --------------------------------- | ------------------------------------------------------ | -------------------------------------- |
+| DeepSeek             | `deepseek`        | prepaid API balance               | currency totals joined by ` · ` or `Insufficient balance` | per-currency totals + sufficiency     |
+| Z.AI Coding Plan     | `zai-coding-plan` | personal GLM Coding Plan          | `5h usage: <N>%`                                       | plan tier + 5-hour/weekly windows      |
+| Moonshot AI (global) | `moonshotai`      | prepaid Open Platform balance     | available balance rounded to hundredths or `Insufficient balance` | USD breakdown + sufficiency |
+| Moonshot AI (China)  | `moonshotai-cn`   | prepaid Open Platform balance     | same as global, `¥`                                    | CNY breakdown + sufficiency            |
+
+An adapter activates only for its exact provider identifier; any other provider —
+alternate identifiers, proxies, the Kimi For Coding subscription providers — stays hidden
+with zero requests. Adding one takes a module under `src/providers/<provider-id>/` and a
+registration in `src/providers/index.ts`; see
+[src/providers/README.md](src/providers/README.md).
+
 ### DeepSeek (`deepseek`)
 
-The built-in adapter is active only for the official provider identifier `deepseek`.
-Other providers, including providers that serve DeepSeek models under another identifier
-or use a custom endpoint, remain hidden unless they have their own adapter.
+Prepaid pay-as-you-go balance, not a subscription quota; the plugin never invents
+percentages, reset dates, quotas, usage history, or top-up actions.
 
-DeepSeek's API platform uses a prepaid pay-as-you-go balance, not a subscription quota.
-The plugin displays the reported balance without inventing percentages, reset/renewal
-dates, token quotas, concurrency limits, usage history, or top-up actions.
+**Pill and details**
 
-#### Pill and details
-
-- **Sufficient balance** (`is_available: true`): the pill shows each reported currency's
-  total balance in response order, joined by ` · ` (space, `·`, space):
-  - USD: `$110.00`
-  - CNY: `¥50.00`
-  - multiple currencies: `¥50.00 · $110.00`
-  - any other valid three-letter currency code: `<CODE> <amount>`, for example
-    `EUR 12.00`
-- **Insufficient balance reported by DeepSeek** (`is_available: false` in a successful
-  HTTP 200 response): the pill shows exactly `Insufficient balance` in the loaded state,
-  remains openable, and is not treated as a failed retrieval.
-- **Details**: each currency is shown as a block in response order, separated by one blank
-  line, followed by one blank line and a single sufficiency line:
+- Sufficient (`is_available: true`): each reported currency's total in response order,
+  joined by ` · ` — `$110.00`, `¥50.00`, `¥50.00 · $110.00`; any other valid code renders
+  `<CODE> <amount>` (e.g. `EUR 12.00`).
+- DeepSeek-reported insufficient (`is_available: false`): exactly `Insufficient balance` —
+  a loaded, openable state, not a failure.
+- Details: one block per currency in response order, then one sufficiency line:
 
 ```text
 USD
@@ -159,134 +46,75 @@ Topped-up balance: $100.00
 Sufficient for API calls: Yes
 ```
 
-For multiple currencies:
+The final line mirrors `is_available` exactly. Amounts render verbatim: never parsed,
+rounded, padded, summed, or converted. No trailing newline.
 
-```text
-CNY
-Total balance: ¥50.00
-Granted balance: ¥5.00
-Topped-up balance: ¥45.00
+**Strict response validation** — the response is untrusted input, accepted only when:
 
-USD
-Total balance: $110.00
-Granted balance: $10.00
-Topped-up balance: $100.00
+- the top-level value is a plain object, `is_available` is a boolean, `balance_infos` is a
+  non-empty array;
+- every entry has `currency`, `total_balance`, `granted_balance`, `topped_up_balance`;
+- `currency` matches `^[A-Z]{3}$` and is unique;
+- every balance is a string matching `^\d+(?:\.\d+)?$` (signs, whitespace, exponents,
+  commas, numeric JSON values fail).
 
-Sufficient for API calls: Yes
-```
+Unknown properties are ignored; entry order and amount strings are preserved
+byte-for-byte. `total_balance` need not equal `granted + topped`; a `"0.00"` total marked
+sufficient or a positive total marked insufficient displays as reported. Anything else —
+missing fields, empty list, duplicates, unexpected HTTP status — fails the retrieval.
 
-The final line reflects `is_available` exactly (`Yes`/`No`) and is never inferred from the
-amounts. Amounts are displayed exactly as reported: never parsed, rounded, padded, summed,
-or converted. There is no trailing newline.
+**Credentials** — the active credential of the `deepseek` provider (stored key or
+environment-backed `DEEPSEEK_API_KEY`), resolved on every retrieval through `provider.get`
+→ `integrationID` → `connection.active` → `connection.resolve` (only `type: "key"`,
+non-empty key). No plugin-specific key setting, no cache; a change applies no later than
+the next retrieval. The key is used only in the `Authorization` header and never reaches
+GUI, RPC output, errors, logs, or persisted state.
 
-#### Strict response validation
+**Request** — `GET https://api.deepseek.com/user/balance` with
+`Authorization: Bearer <apiKey>` and `Accept: application/json`. Provider
+`settings.baseURL` overrides and proxies are ignored; no retries or cache. A hard
+10-second timeout bounds the whole retrieval even if the transport ignores abort;
+cancellation stays invisible; timeout, network failure, and HTTP 5xx map to `unavailable`.
+The transport is injected at composition (runtime `fetch`).
 
-The balance endpoint response is untrusted input. A response is accepted only when:
+**Failures** — fixed safe English strings; a first-retrieval failure shows the failed
+pill, later failures keep the balance stale with the message.
 
-- the top-level JSON value is a plain object;
-- `is_available` is a boolean;
-- `balance_infos` is a non-empty array;
-- every entry is a plain object with `currency`, `total_balance`, `granted_balance`, and
-  `topped_up_balance`;
-- every currency is a string matching `^[A-Z]{3}$` and is unique within the response;
-- every balance is a JSON string matching `^\d+(?:\.\d+)?$` (non-negative decimal, any
-  number of fractional digits; signs, whitespace, exponents, commas, and numeric JSON
-  values fail).
+| Condition                                                                       | Modal message                                                             | Code                              |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------- |
+| No usable credential                                                            | `DeepSeek API key is not configured. Connect the DeepSeek provider in OpenCode.` | `deepseek.credential_missing` |
+| HTTP 401/403                                                                    | `DeepSeek rejected the API key. Reconnect the DeepSeek provider in OpenCode.` | `deepseek.credential_rejected` |
+| HTTP 402                                                                        | `DeepSeek reports insufficient balance.`                                  | `deepseek.insufficient_balance`   |
+| HTTP 429                                                                        | `DeepSeek rate limit reached. Try again later.`                           | `deepseek.rate_limited`           |
+| Timeout, network failure, HTTP 5xx                                              | `DeepSeek is temporarily unavailable. Try again later.`                   | `deepseek.unavailable`            |
+| Malformed data, invalid amount/currency, duplicates, empty list, parse failure, other non-200 | `DeepSeek returned an unexpected balance response.`          | `deepseek.unexpected_response`    |
 
-Unknown extra properties are ignored. Entry order is preserved, and all amount strings
-are kept byte-for-byte. The values are valid even when `total_balance` differs from
-`granted_balance + topped_up_balance`, when a `"0.00"` total is marked sufficient, or when
-a positive total is marked insufficient. Missing fields, an empty list, malformed data,
-duplicate currencies, or an unexpected HTTP status fail the retrieval.
+HTTP 402 is a failure; in-band `is_available: false` is the loaded `Insufficient balance`
+state. Unknown thrown values map to the generic fallback
+`Subscription data could not be retrieved.` Keys, headers, raw bodies, and stack traces
+never surface.
 
-#### Credentials
-
-- The adapter uses the active credential already configured for the `deepseek` provider
-  in OpenCode — either a stored key connection or an active environment-backed connection
-  resolved by OpenCode (for example `DEEPSEEK_API_KEY`). No plugin-specific API key or
-  credential setting exists.
-- The server resolves the active credential on every retrieval; there is no cache or
-  persistence. A credential change or removal is reflected no later than the next
-  retrieval.
-- The resolver chain is: `provider.get({ providerID: "deepseek" })` →
-  `Provider.Info.integrationID` → `integration.connection.active(integrationID)` →
-  `integration.connection.resolve(connection)` → accept only a `type: "key"` credential
-  with a non-empty key.
-- Missing provider/integration/connection/credential, a non-key credential, an empty or
-  whitespace-only key, or a non-abort lookup failure produces the missing-key failure.
-  Cancellation rejects with an abort error instead.
-- The API key is used only in the outgoing `Authorization` header. It is never shown in
-  the GUI, RPC output, errors, logs, settings, or persisted state.
-
-#### Request and timeout
-
-- Fixed request: `GET https://api.deepseek.com/user/balance` with
-  `Authorization: Bearer <apiKey>` and `Accept: application/json`.
-- Provider chat `settings.baseURL` overrides, custom endpoints, and chat proxies are not
-  used for balance retrieval.
-- No retries and no persistent/cross-request cache inside the adapter; refresh cadence is
-  owned by the GUI controller.
-- A hard 10-second timeout bounds the entire retrieval, including credential resolution,
-  network transfer, and response parsing. A request-scoped timer aborts the operation and
-  rejects after 10 seconds even if the injected transport ignores `AbortSignal`.
-- Caller cancellation rejects with an abort error and produces no user-visible failure;
-  timeout, network failure, and HTTP 5xx produce the unavailable failure.
-- The HTTP transport is injected at composition; production uses the runtime's standard
-  `fetch`.
-
-#### Failure messages
-
-All provider failures are safe, fixed English strings. They map to the existing lifecycle:
-a first-retrieval failure shows the failed pill/dialog; a failure after a successful load
-keeps the last balance as stale and shows the message in the stale dialog.
-
-| Condition | Modal message | Optional code |
-|-----------|---------------|---------------|
-| No usable active credential | `DeepSeek API key is not configured. Connect the DeepSeek provider in OpenCode.` | `deepseek.credential_missing` |
-| HTTP 401 or 403 | `DeepSeek rejected the API key. Reconnect the DeepSeek provider in OpenCode.` | `deepseek.credential_rejected` |
-| HTTP 402 | `DeepSeek reports insufficient balance.` | `deepseek.insufficient_balance` |
-| HTTP 429 | `DeepSeek rate limit reached. Try again later.` | `deepseek.rate_limited` |
-| 10-second timeout, network/transport failure, or HTTP 5xx | `DeepSeek is temporarily unavailable. Try again later.` | `deepseek.unavailable` |
-| Malformed/incomplete balance data, invalid amount/currency, duplicate currency, empty list, JSON parse failure, or any other non-200 HTTP status | `DeepSeek returned an unexpected balance response.` | `deepseek.unexpected_response` |
-
-- HTTP 402 is a failed retrieval with `DeepSeek reports insufficient balance.`; a
-  successful HTTP 200 response whose `is_available` is `false` is the loaded
-  `Insufficient balance` state, not a failure.
-- Unexpected thrown values outside `ProviderAdapterError` map to the generic fallback
-  `Subscription data could not be retrieved.` with no code.
-- API keys, authorization headers, raw response bodies, raw transport errors, and stack
-  traces are never exposed in UI, RPC output, errors, or logs.
-
-Official DeepSeek references used for the adapter:
-[Get User Balance](https://api-docs.deepseek.com/api/get-user-balance),
-[Error Codes](https://api-docs.deepseek.com/quick_start/error_codes/), and
+References: [Get User Balance](https://api-docs.deepseek.com/api/get-user-balance),
+[Error Codes](https://api-docs.deepseek.com/quick_start/error_codes/),
 [Integrate with OpenCode](https://api-docs.deepseek.com/quick_start/agent_integrations/opencode/).
 
 ### Z.AI Coding Plan (`zai-coding-plan`)
 
-The built-in adapter is active only for the official provider identifier
-`zai-coding-plan` — personal GLM Coding Plan subscriptions (Lite/Pro/Max). Other providers
-stay hidden, including Z.AI's separate pay-as-you-go API provider (`zai`) and any proxy
-provider. Team Coding Plans are not supported and are not specially detected: if the
-quota service answers for such a key, the response displays under the general rules with
-the generic `GLM Coding Plan` title for an unrecognized tier.
+Personal GLM Coding Plan subscriptions (Lite/Pro/Max), metered in credits over rolling
+5-hour and weekly windows. Z.AI's pay-as-you-go `zai` provider and proxies stay hidden;
+Team plans are not supported and not specially detected — an unrecognized tier displays
+under the generic `GLM Coding Plan` title. The quota service is undocumented and has
+drifted, so every unrecognized response shape fails safely as an unexpected response.
 
-The subscription is metered in credits over a rolling 5-hour window and a weekly window.
-The quota service is undocumented and has drifted before, so the adapter classifies every
-unrecognized response shape as a safe unexpected-response failure.
+**Pill and details**
 
-#### Pill and details
-
-- **Pill** (loaded): `5h usage: <N>%` — the used percentage of the 5-hour window exactly
-  as reported (`5h usage: 4%`, fractional values like `5h usage: 4.5%` are shown as
-  reported). The weekly window never appears in the pill.
-- **Details title** (loaded and stale): `GLM Coding Plan Lite`, `GLM Coding Plan Pro`, or
-  `GLM Coding Plan Max` from the reported tier; an unrecognized or missing tier shows
+- Pill: `5h usage: <N>%` — the reported 5-hour percentage as-is (`5h usage: 4%`,
+  `5h usage: 4.5%`); the weekly window never appears in the pill.
+- Details title: `GLM Coding Plan Lite|Pro|Max`; unknown or missing tier shows the generic
   `GLM Coding Plan`.
-- **Details**: the mandatory 5-hour block and, when Z.AI reports it, the weekly block,
-  separated by one blank line with no trailing newline. Credit figures group thousands
-  with commas; percentages are shown as reported; reset lines combine a relative countdown
-  with an absolute UTC instant (locale-independent, no `Intl`):
+- Details: the mandatory 5-hour block plus, when reported, the weekly block; credits group
+  thousands with commas; reset lines pair a relative countdown with an absolute UTC
+  instant (no `Intl`):
 
 ```text
 5-hour window
@@ -298,165 +126,178 @@ Used: 1,757 / 10,000 credits (17%)
 Resets in 2d 5h 18m (2026-12-16 22:37 UTC)
 ```
 
-The relative countdown reflects the moment of the last successful retrieval and updates at
-the refresh cadence; it does not tick live. When a reset is less than a minute away or has
-elapsed, the line shows only the absolute time (`Resets: 2026-12-14 19:34 UTC`).
+The countdown reflects the last successful retrieval and updates at the refresh cadence
+(no live ticking); under a minute to reset it shows only the absolute time.
 
-#### Strict response validation
-
-Z.AI answers with a JSON envelope inside HTTP 200, and rejections arrive inside
-successful HTTP responses, so outcomes are classified envelope-first:
+**Strict response validation** — outcomes classify envelope-first:
 
 - success requires `success: true` and `code: 200`;
-- envelope code `1000` (or HTTP 401/403) means the key was rejected; code `1113` means
-  the key has no associated personal GLM Coding Plan; both codes are recognized
-  regardless of the `success` flag; any other failed envelope is an unexpected response;
-- `data.limits` must be a non-empty array; only `CREDIT_LIMIT` entries with the exact
-  window pairs `{unit: 3, number: 5}` (5 hours) and `{unit: 6, number: 1}` (weekly) are
-  recognized — other entry kinds and window pairs are ignored;
+- envelope `1000` or HTTP 401/403 → key rejected; `1113` → no personal plan; both are
+  recognized regardless of `success`; any other failed envelope is unexpected;
+- `data.limits` is a non-empty array; only `CREDIT_LIMIT` entries with windows
+  `{unit: 3, number: 5}` (5 hours) and `{unit: 6, number: 1}` (weekly) are recognized,
+  other entries ignored;
 - the 5-hour entry is mandatory; a duplicated or damaged recognized entry (any of
-  `usage`, `currentValue`, `remaining`, `percentage`, `nextResetTime` missing,
-  non-numeric, or negative) fails the whole retrieval; the weekly entry is optional and,
-  when present, must be well-formed;
-- values outside logical ranges (percentage above 100, used credits above the allowance)
-  are displayed exactly as reported; unknown extra fields are ignored.
+  `usage`, `currentValue`, `remaining`, `percentage`, `nextResetTime` missing, non-numeric,
+  or negative) fails the whole retrieval; the optional weekly entry must be well-formed;
+- out-of-range values (percentage > 100, used > allowance) display as reported; unknown
+  fields are ignored. Legacy token/time entries fail safely as unexpected responses.
 
-Legacy token/time entry kinds from older accounts are not supported; such responses fail
-safely with the unexpected-response message.
+**Credentials and request** — the active credential of `zai-coding-plan` (connect-flow API
+key, no OAuth), resolved per retrieval through the same chain as DeepSeek; nothing cached.
+Fixed request: `GET https://api.z.ai/api/monitor/usage/quota/limit` with the raw key
+(`Authorization: <apiKey>`, no `Bearer`), `Accept-Language: en-US,en`,
+`Content-Type: application/json`; `settings.baseURL` and proxies are ignored; hard
+10-second timeout; no retries or cache. Provider failure descriptions are never surfaced;
+keys, headers, and raw bodies never reach UI, RPC, errors, or logs.
 
-#### Credentials and request
+**Failures**
 
-- The adapter uses the active credential configured for the `zai-coding-plan` provider in
-  OpenCode (an API key entered through the provider connect flow; there is no OAuth).
-  Resolution is per retrieval through the same provider → integration → active connection
-  chain as DeepSeek; nothing is cached or persisted, and a credential change applies no
-  later than the next retrieval.
-- Fixed request: `GET https://api.z.ai/api/monitor/usage/quota/limit` with
-  `Authorization: <apiKey>` (raw key, no `Bearer` prefix), `Accept-Language: en-US,en`,
-  and `Content-Type: application/json`. Provider `settings.baseURL` overrides, proxies,
-  and alternate paths are not used.
-- A hard 10-second timeout bounds the whole retrieval (credential resolution, HTTP,
-  parsing, validation) even if the transport ignores abort; caller cancellation stays
-  invisible. No retries, no cache.
-- Provider-supplied failure descriptions may be non-English and are never surfaced; the
-  API key, headers, and raw bodies never reach the UI, RPC output, errors, or logs.
+| Condition                                              | Modal message                                                                   | Code                                    |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------- |
+| No usable credential                                   | `Z.AI Coding Plan API key is not configured. Connect the Z.AI Coding Plan provider in OpenCode.` | `zai-coding-plan.credential_missing` |
+| Envelope `1000` or HTTP 401/403                        | `Z.AI rejected the API key. Reconnect the Z.AI Coding Plan provider in OpenCode.` | `zai-coding-plan.credential_rejected` |
+| Envelope `1113`                                        | `The API key is not associated with a GLM Coding Plan.`                         | `zai-coding-plan.no_plan`               |
+| HTTP 429                                               | `Z.AI rate limit reached. Try again later.`                                     | `zai-coding-plan.rate_limited`          |
+| Timeout, network failure, HTTP 5xx                     | `Z.AI is temporarily unavailable. Try again later.`                             | `zai-coding-plan.unavailable`           |
+| Malformed/unrecognized response, parse failure, other non-200 | `Z.AI returned an unexpected usage response.`                            | `zai-coding-plan.unexpected_response`   |
 
-#### Failure messages
+References: [GLM Coding Plan Overview](https://docs.z.ai/devpack/overview),
+[Integrate Z.AI with OpenCode](https://docs.z.ai/devpack/tool/opencode).
 
-| Condition | Modal message | Optional code |
-|-----------|---------------|---------------|
-| No usable active credential | `Z.AI Coding Plan API key is not configured. Connect the Z.AI Coding Plan provider in OpenCode.` | `zai-coding-plan.credential_missing` |
-| Envelope key rejection (code 1000) inside HTTP 200, or HTTP 401/403 | `Z.AI rejected the API key. Reconnect the Z.AI Coding Plan provider in OpenCode.` | `zai-coding-plan.credential_rejected` |
-| Envelope code 1113 | `The API key is not associated with a GLM Coding Plan.` | `zai-coding-plan.no_plan` |
-| HTTP 429 | `Z.AI rate limit reached. Try again later.` | `zai-coding-plan.rate_limited` |
-| 10-second timeout, network/transport failure, or HTTP 5xx | `Z.AI is temporarily unavailable. Try again later.` | `zai-coding-plan.unavailable` |
-| Malformed/unrecognized response, unknown envelope failure, JSON parse failure, or any other non-200 HTTP status | `Z.AI returned an unexpected usage response.` | `zai-coding-plan.unexpected_response` |
+### Moonshot AI (`moonshotai`, `moonshotai-cn`)
 
-Reference: [GLM Coding Plan Overview](https://docs.z.ai/devpack/overview) and the
-[Integrate Z.AI with OpenCode guide](https://docs.z.ai/devpack/tool/opencode).
+One shared adapter instantiated twice: `moonshotai` (global Open Platform) and
+`moonshotai-cn` (China). Platform isolation is structural — each instance contacts only
+its own endpoint with its own credential, so a global key never reaches the China service
+and vice versa. Pay-as-you-go balance; the plugin never invents subscription concepts.
 
-### Moonshot AI (`moonshotai` and `moonshotai-cn`)
+**Pill and details**
 
-One shared adapter module is instantiated twice: `moonshotai` serves the global Moonshot
-Open Platform and `moonshotai-cn` serves the China platform. Each instance is active only
-for its exact provider identifier; every other provider — including the Kimi For Coding
-subscription providers (`kimi-code-plan-global`, `kimi-code-plan-cn`) — stays hidden
-without any request. Platform isolation is structural: an instance only ever contacts its
-own platform's endpoint with its own credential, so a global key is never sent to the
-China service or vice versa.
-
-Moonshot's Open Platforms use a prepaid pay-as-you-go balance, not a subscription quota.
-The plugin displays the reported figures without inventing percentages, reset/renewal
-dates, token quotas, usage history, or top-up actions.
-
-#### Pill and details
-
-- **Sufficient balance** (`available_balance > 0`): the pill shows the available balance
-  with the platform's currency symbol in the exact reported precision (shortest exact
-  decimal form, no rounding, no grouping): `$49.58894` for the global platform and
-  `¥49.58894` for the China platform.
-- **Insufficient balance** (`available_balance <= 0`, the documented boundary at which
-  inference calls are rejected): the pill shows exactly `Insufficient balance` in the
-  loaded state, remains openable, and is not treated as a failed retrieval. This is the
-  only value the adapter derives.
-- **Details**: the platform currency heading, the three labelled lines, one blank line,
-  and exactly one sufficiency line derived from `availableBalance > 0`:
+- Sufficient: the available balance rounded to two decimals — arithmetic rounding, halves
+  away from zero on the reported decimal (`2.123456` → `$2.12`, `2.1` → `$2.10`) — with
+  the platform symbol (`$49.59` / `¥49.59`).
+- Insufficient (the displayed balance is `0.00`, i.e. the reported balance rounds to at
+  most zero — the boundary at which inference calls fail): exactly `Insufficient balance`,
+  a loaded openable state. The verdict derives from the same rounded figure that is
+  displayed, so display and verdict never disagree.
+- Details: platform currency heading, three labelled rounded lines, one sufficiency line
+  from the rounded available balance:
 
 ```text
 USD
-Available balance: $49.58894
-Voucher balance: $46.58893
-Cash balance: $3.00001
+Available balance: $49.59
+Voucher balance: $46.59
+Cash balance: $3.00
 
 Sufficient for API calls: Yes
 ```
 
-The China platform renders the same block with the `CNY` heading and `¥` amounts and never
-shows the global platform's figures or currency. Negative amounts render the minus sign
-before the symbol (for example `-$2.5` for negative cash). There is no trailing newline
-and no adapter-supplied modal title.
+China renders `CNY`/`¥` and never the global currency or figures. Negative amounts keep
+the minus before the symbol (`-$2.50` from `-2.5`); an amount rounding to zero loses it.
+No trailing newline, no adapter title.
 
-#### Strict response validation
+**Strict response validation** — accepted only when the payload is a plain object with
+`code` exactly the number `0`, a plain-object `data`, and finite JSON-number
+`available_balance`, `voucher_balance`, `cash_balance` (any sign; a string figure fails).
+`scode`, `status`, and unknown fields are ignored. Values are carried as reported;
+rounding happens only at render time.
 
-The balance endpoint response is untrusted input. A response is accepted only when:
+**Credentials and request** — each instance resolves its own provider's active credential
+per retrieval (stored key or `MOONSHOT_API_KEY`); nothing cached or persisted. Fixed
+request: `GET https://api.moonshot.ai/v1/users/me/balance` or
+`GET https://api.moonshot.cn/v1/users/me/balance` with `Authorization: Bearer <apiKey>`
+and `Accept: application/json`; overrides and proxies are ignored; no retries or cache;
+hard 10-second timeout; injected transport (runtime `fetch`).
 
-- the top-level JSON value is a plain object;
-- `code` is exactly the number `0` (the documented success marker; any other number, a
-  missing or non-numeric `code` fails);
-- `data` is a plain object;
-- `available_balance`, `voucher_balance`, and `cash_balance` are each present, JSON
-  numbers, and finite — any sign is valid, and a string figure fails (unlike DeepSeek);
-- `scode`, `status`, and unknown payload/`data` fields are ignored.
+**Failures** — `<Name>` is `Moonshot AI` or `Moonshot AI (China)`.
 
-Values are carried exactly as reported: totals are never recalculated, converted, or
-rounded.
+| Condition                                            | Modal message                                                                | Code                                   |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------- |
+| No usable credential                                 | `<Name> API key is not configured. Connect the <Name> provider in OpenCode.` | `moonshotai[-cn].credential_missing`   |
+| HTTP 401/403 (incl. cross-platform key mismatch)     | `<Name> rejected the API key. Reconnect the <Name> provider in OpenCode.`    | `moonshotai[-cn].credential_rejected`  |
+| HTTP 429                                             | `<Name> rate limit reached. Try again later.`                                | `moonshotai[-cn].rate_limited`         |
+| Timeout, network failure, HTTP 5xx                   | `<Name> is temporarily unavailable. Try again later.`                        | `moonshotai[-cn].unavailable`          |
+| Malformed envelope/figures, parse failure, other non-200 | `<Name> returned an unexpected balance response.`                        | `moonshotai[-cn].unexpected_response`  |
 
-#### Credentials, request, and timeout
+There is no HTTP 402 kind: a low balance arrives as in-band data
+(`available_balance <= 0` → loaded `Insufficient balance`).
 
-- Each instance resolves the active credential of its own provider (`moonshotai` or
-  `moonshotai-cn`) on every retrieval — a stored key connection or an active
-  environment-backed connection (`MOONSHOT_API_KEY`) resolved by OpenCode. Nothing is
-  cached or persisted; a credential change or removal applies no later than the next
-  retrieval.
-- Fixed request: `GET https://api.moonshot.ai/v1/users/me/balance` (global) or
-  `GET https://api.moonshot.cn/v1/users/me/balance` (China) with
-  `Authorization: Bearer <apiKey>` and `Accept: application/json`. Provider
-  `settings.baseURL` overrides, custom endpoints, and proxies are not used.
-- No retries and no persistent/cross-request cache inside the adapter; refresh cadence is
-  owned by the GUI controller.
-- A hard 10-second timeout bounds the entire retrieval, including credential resolution,
-  network transfer, and response parsing, even if the injected transport ignores
-  `AbortSignal`. Caller cancellation rejects with an abort error and produces no
-  user-visible failure.
-- The HTTP transport is injected at composition; production uses the runtime's standard
-  `fetch`.
+References: [global balance endpoint](https://platform.moonshot.ai/docs/api/balance),
+[China balance endpoint](https://platform.moonshot.cn/docs/api/balance),
+[platform errors](https://platform.kimi.ai/docs/api/errors.md).
 
-#### Failure messages
+## Features
 
-All provider failures are safe, fixed English strings per platform; `<Name>` is
-`Moonshot AI` or `Moonshot AI (China)` below.
+### Pill
 
-| Condition | Modal message | Optional code |
-|-----------|---------------|---------------|
-| No usable active credential | `<Name> API key is not configured. Connect the <Name> provider in OpenCode.` | `moonshotai[-cn].credential_missing` |
-| HTTP 401 or 403 (including the documented cross-platform key mismatch) | `<Name> rejected the API key. Reconnect the <Name> provider in OpenCode.` | `moonshotai[-cn].credential_rejected` |
-| HTTP 429 | `<Name> rate limit reached. Try again later.` | `moonshotai[-cn].rate_limited` |
-| 10-second timeout, network/transport failure, or HTTP 5xx | `<Name> is temporarily unavailable. Try again later.` | `moonshotai[-cn].unavailable` |
-| Malformed envelope/figures, JSON parse failure, or any other non-200 HTTP status | `<Name> returned an unexpected balance response.` | `moonshotai[-cn].unexpected_response` |
+- Shown only for the routed session's selected model when its `providerID` has an adapter;
+  hidden otherwise, with no status requests or refresh timers.
+- A target switch (session, model, variant, provider) disposes the previous target:
+  in-flight requests abort, timers cancel, late responses are ignored, no snapshot reuse.
+- Labels stay on one line (the host truncates); loading, failed, and stale pills respond
+  to click as well as Enter/Space.
 
-There is no HTTP 402 kind: a low balance arrives as in-band data (`available_balance <= 0`
-→ loaded `Insufficient balance`), not as an error response, on this endpoint.
+| State      | Pill label               | Visual                          | Activation                                              |
+| ---------- | ------------------------ | ------------------------------- | ------------------------------------------------------- |
+| Hidden     | no pill                  | —                               | —                                                       |
+| Retrieving | `Retrieving data...`     | `status` icon                   | does nothing (no dialog)                                |
+| Loaded     | adapter `pillText`       | `status` icon                   | opens the details dialog                                |
+| Failed     | `Failed to get data!`    | `circle-x`, danger tone         | opens the error dialog                                  |
+| Stale      | last successful `pillText` | `circle-exclamation`, warning | opens details + error + last-successful-update note     |
 
-Official Moonshot references used for the adapter:
-[global balance endpoint](https://platform.moonshot.ai/docs/api/balance),
-[China balance endpoint](https://platform.moonshot.cn/docs/api/balance), and the
-[platform error reference](https://platform.kimi.ai/docs/api/errors.md).
+### Details dialog
 
-### Other providers
+- Loaded: adapter-supplied title (e.g. `GLM Coding Plan Lite`) or generic
+  `Subscription status`; body is `detailText` as plain text with wrapping.
+- Failed: title `Subscription data unavailable`; body is the safe message, or
+  `Subscription data could not be retrieved.` when empty.
+- Stale: adapter title or `Subscription status (stale)`; body is the last successful
+  `detailText`, then the error reason, then `Last successful update: <localized time>`,
+  blank-line separated.
+- An open dialog updates in place on refresh without closing. Closes via `Close`, Escape,
+  outside click, or a target change; never opens while retrieving.
+- Focus: the Close button first; on close, focus returns to the pill if still mounted,
+  else the prompt input; teardown closes without restoring focus.
 
-Any provider without a built-in adapter stays hidden and triggers no status request.
-Adding an adapter requires only a new module under `src/providers/<provider-id>/` and one
-registration in `src/providers/index.ts`; see [src/providers/README.md](src/providers/README.md).
+### Refresh scheduling
+
+- Immediate retrieval on activation, then every 180 seconds by default; single-flight —
+  the next refresh schedules after the current one settles.
+- Changing the interval reschedules the pending refresh without an app restart.
+- After a successful load, a failed refresh keeps the text stale with the error reason; a
+  first-retrieval failure shows `Failed to get data!`.
+- Cancellation is never a visible failure. `Clock`, `Scheduler`, and `IntervalReader` are
+  injected; the controller owns no timers directly.
+
+### Settings
+
+Global store `refreshIntervalSeconds`; settings page **Subscription limits** with the row
+**Refresh interval**.
+
+- Default 180 s; accepted values are whole seconds 30–3600 (trimmed; decimals, signs,
+  empty values, and out-of-range numbers are rejected with the inline error
+  `Enter a whole number from 30 to 3600.` while the stored interval stays active).
+- Accepted values apply immediately and persist across restarts; missing or invalid stored
+  values normalize to 180 s.
+- OpenCode Desktop 2.5.1 keeps plugin-scoped `Store.global` after removal (research D9): a
+  reinstall keeps the saved interval; removal leaves no pill, dialog, timer, or in-flight
+  request.
+
+### Install, update, remove
+
+```bash
+opencode2 plugin add opencode-limits-pill
+opencode2 plugin update opencode-limits-pill
+opencode2 plugin remove opencode-limits-pill
+```
+
+Published on npm as
+[opencode-limits-pill](https://www.npmjs.com/package/opencode-limits-pill); the lifecycle
+was verified against `0.1.0` on 2026-12-14. `add` installs both plugin halves; `update`
+replaces code while keeping saved settings and at most one pill and refresh schedule;
+`remove` leaves no pill, dialog, or background refresh. Supported platform: OpenCode
+Desktop 2.5.1 (experimental GUI API pinned via `@opencode/plugin@2.5.1`).
 
 ## Architecture
 
@@ -468,38 +309,23 @@ src/server     plugin setup, registry, status service, OpenCode credential resol
 src/gui        SolidJS GUI: pill projection, dialog, settings, RPC client, runtime composition
 ```
 
-Package exports:
+Package exports: `.` → server plugin `opencode-limits-pill`; `./rpc` → typed `StatusRpc`;
+`./gui-experimental` → `dist/gui-experimental.cjs` (Vite-built CommonJS GUI bundle).
 
-- `.` → `src/server/index.ts` — default server plugin named `opencode-limits-pill`;
-- `./rpc` → `src/rpc.ts` — typed `StatusRpc` contract;
-- `./gui-experimental` → `dist/gui-experimental.cjs` — single-file CommonJS GUI bundle
-  built by Vite with `@opencode/plugin/gui/vite`.
-
-Dependency direction is enforced by `bun run depcruise`
-(`.dependency-cruiser.cjs`):
-
-- no circular dependencies;
-- `core` imports no GUI, server, providers, RPC, Solid, OpenCode SDK, Effect, or Electron;
-- `gui` imports neither `server` nor `providers`;
-- `server` does not import `gui`;
-- `providers` depend on `core` and their own files, never on GUI, server, or RPC;
-- `rpc.ts` does not import implementations.
+`bun run depcruise` (`.dependency-cruiser.cjs`) enforces: no cycles; `core` imports no
+GUI, server, providers, RPC, Solid, OpenCode SDK, Effect, or Electron; `gui` never imports
+`server` or `providers`; `server` never imports `gui`; `providers` depend only on `core`
+and their own files; `rpc.ts` imports no implementations.
 
 The TUI has no plugin part. The server registers `listProviders` and `fetchStatus` via
-`StatusRpc`; the GUI discovers the provider catalog through `listProviders`, decodes every
-RPC response with the canonical decoders, and requests status only for the active
-supported provider. Detailed module documentation lives in:
-
-- [src/core/README.md](src/core/README.md)
-- [src/server/README.md](src/server/README.md)
-- [src/gui/README.md](src/gui/README.md)
-- [src/providers/README.md](src/providers/README.md)
+`StatusRpc`; the GUI discovers the catalog, decodes responses with canonical decoders, and
+requests status only for the active supported provider. Module docs:
+[core](src/core/README.md), [server](src/server/README.md), [gui](src/gui/README.md),
+[providers](src/providers/README.md).
 
 ## Local testing
 
-### Test against a connected DeepSeek account
-
-Build the GUI bundle first (the package root exports `dist/gui-experimental.cjs`):
+### Against a connected account
 
 ```bash
 bun run build
@@ -509,39 +335,27 @@ Point the global `opencode.json(c)` at this repository:
 
 ```jsonc
 {
-  "plugins": [
-    {
-      "package": "/absolute/path/to/opencode-limits-pill"
-    }
-  ]
+  "plugins": [{ "package": "/absolute/path/to/opencode-limits-pill" }]
 }
 ```
 
-Restart OpenCode Desktop, ensure the official `deepseek` provider has an active
-connection, and select a DeepSeek model. The manual checklist and failure checks are in
-[specs/002-deepseek-balance-adapter/quickstart.md](specs/002-deepseek-balance-adapter/quickstart.md).
-Never paste a real API key into logs, issues, or chat.
-
-The same setup works for Z.AI Coding Plan: connect the official `zai-coding-plan`
-provider, select a GLM model, and follow
-[specs/003-zai-coding-plan-adapter/quickstart.md](specs/003-zai-coding-plan-adapter/quickstart.md).
-
-For the Moonshot platforms: connect `moonshotai` (global key) and/or `moonshotai-cn`
-(China key), select a Moonshot model of the matching platform, and follow
+Restart OpenCode Desktop, connect the official provider, select its model, and follow the
+provider quickstart: DeepSeek
+[specs/002-deepseek-balance-adapter/quickstart.md](specs/002-deepseek-balance-adapter/quickstart.md),
+Z.AI
+[specs/003-zai-coding-plan-adapter/quickstart.md](specs/003-zai-coding-plan-adapter/quickstart.md),
+Moonshot
 [specs/004-moonshot-balance-adapters/quickstart.md](specs/004-moonshot-balance-adapters/quickstart.md).
+Never paste a real API key into logs, issues, or chat.
 
 ### Fixture adapter
 
-A non-production fixture package validates the foundation UI and lifecycle without a real
-provider:
-
 ```bash
 bun run build
-bun run fixtures:build
+bun run fixtures:build # generates tests/fixtures/plugin
 ```
 
-This generates `tests/fixtures/plugin/` with its own `package.json`, `server.js`, and the
-production GUI bundle. Add it to `opencode.json(c)`:
+Add it to `opencode.json(c)`:
 
 ```jsonc
 {
@@ -552,19 +366,17 @@ production GUI bundle. Add it to `opencode.json(c)`:
         "providerID": "zai-coding-plan",
         "mode": "success",
         "pillText": "42% left",
-        "detailText": "Hourly limit: 42% remaining\nResets in 35 minutes",
-        "errorMessage": "Simulated provider failure"
+        "detailText": "Hourly limit: 42% remaining\nResets in 35 minutes"
       }
     }
   ]
 }
 ```
 
-Options: `providerID` (must exactly match the active model's provider ID), `mode`
-(`success`, `fail`, `slow`, `fail-once`, `fail-after-success`), `pillText`, `detailText`,
-`errorMessage`, optional `slowMs` (default 1000), and optional `secret` for leak checks.
-See [specs/001-provider-limits-pill/quickstart.md](specs/001-provider-limits-pill/quickstart.md)
-for the full matrix.
+Options: `providerID` (exact match), `mode` (`success`, `fail`, `slow`, `fail-once`,
+`fail-after-success`), `pillText`, `detailText`, `errorMessage`, optional `slowMs`
+(default 1000), optional `secret` for leak checks. Full matrix:
+[specs/001-provider-limits-pill/quickstart.md](specs/001-provider-limits-pill/quickstart.md).
 
 ## Development
 
@@ -572,68 +384,45 @@ Requirements: Node.js >= 22.12, Bun 1.4.5, OpenCode Desktop 2.5.1 for manual che
 
 ```bash
 bun install
-bun run verify          # typecheck, Biome, dependency-cruiser, Vitest, GUI build
-bun run pack:check      # checks exports and npm tarball contents
-bun run fixtures:build  # generates tests/fixtures/plugin for manual validation
-bun run lifecycle:check <specifier>  # add/list/update/remove against a package or git specifier
+bun run verify                        # typecheck, Biome, dependency-cruiser, Vitest, GUI build
+bun run pack:check                    # exports + npm tarball contents
+bun run fixtures:build                # tests/fixtures/plugin for manual validation
+bun run lifecycle:check <specifier>   # add/list/update/remove (needs opencode2 on PATH)
 ```
 
-Individual scripts: `bun run typecheck`, `bun run lint`, `bun run depcruise`,
-`bun run test`, `bun run build`. `pack:check` requires a built `dist/gui-experimental.cjs`.
-`lifecycle:check` accepts a specifier argument or `OPENCODE_PLUGIN_SPECIFIER` and requires
-`opencode2` on `PATH`.
+Individual scripts: `typecheck`, `lint`, `depcruise`, `test`, `build`. `pack:check`
+requires a built `dist/gui-experimental.cjs`; `lifecycle:check` accepts a specifier or
+`OPENCODE_PLUGIN_SPECIFIER`.
 
-Test layout:
+Test layout: `tests/contract/` (shared adapter contract suite + per-provider coverage);
+`tests/unit/core|server|providers|gui` and `tests/ui/` (registry, decoders, settings,
+controller, catalog, per-adapter validation/formatting/failures, dialog/focus, settings,
+RPC client); `tests/helpers/` (deterministic fakes). The package guard (`pack:check`)
+requires the server entry, RPC, GUI bundle, and built-in adapter files, and rejects
+`tests/`, `specs/`, `scripts/`, `.specify/`, fixtures, and unexpected adapters from the
+tarball.
 
-- `tests/contract/` — shared adapter contract suite plus DeepSeek, Z.AI Coding Plan, and
-  Moonshot contract coverage;
-- `tests/unit/core/` — registry, status decoders, settings validation, controller,
-  state transitions;
-- `tests/unit/server/` — plugin composition/factory context, status service, credential
-  resolution;
-- `tests/unit/providers/` — production catalog, extensibility, and per-adapter validation,
-  formatting, client, adapter failures/timeout/abort/leak checks, modal behavior, status
-  integration for DeepSeek and Z.AI Coding Plan;
-- `tests/unit/gui/` and `tests/ui/` — target runtime, pill projection, dialog/focus
-  lifecycle, settings page/store, RPC client, interval changes, setup integration;
-- `tests/helpers/` — deterministic credential, transport, scheduling, and UI fakes.
+### Verification state
 
-Package guard (`bun run pack:check`) verifies the expected exports, requires
-`src/server/index.ts`, `src/rpc.ts`, `dist/gui-experimental.cjs`, `package.json`, and the
-built-in DeepSeek, Z.AI Coding Plan, and Moonshot adapter files, and rejects `tests/`,
-`specs/`, `scripts/`, `.specify/`, fixtures, and any unexpected production adapter from
-the tarball.
-
-### Current verification state
-
-- Automated gates pass (`bun run verify`, `bun run pack:check`, `bun run fixtures:build`).
-- Live validation against a real DeepSeek account is a documented manual step in
-  [specs/002-deepseek-balance-adapter/quickstart.md](specs/002-deepseek-balance-adapter/quickstart.md);
-  automated tests use deterministic credential and transport doubles.
-- Live validation of the Z.AI Coding Plan adapter against a real connected plan is a
-  documented manual step in
-  [specs/003-zai-coding-plan-adapter/quickstart.md](specs/003-zai-coding-plan-adapter/quickstart.md)
-  and has not been performed yet; automated tests use deterministic doubles and a
-  live-shape response fixture.
-- Live validation of the Moonshot adapters was performed on 2026-12-14 with the configured
-  official `moonshotai` key: the real balance endpoint returned a documented payload rendered
-  as `$4.96198` with the exact `USD` breakdown and `Sufficient for API calls: Yes`, the
-  cross-platform key mismatch produced the China platform's `credential_rejected` message, and
-  a missing China credential produced `credential_missing`; the key never appeared in any
-  output (see
-  [specs/004-moonshot-balance-adapters/quickstart.md](specs/004-moonshot-balance-adapters/quickstart.md)).
-  The China-platform success path is still a manual step (no `moonshotai-cn` key is
-  configured); the visual Desktop pill check passed on 2026-12-14 with the local worktree
-  plugin. Automated tests use deterministic credential and transport doubles parameterized
-  over both platforms.
-- Manual Desktop validation of the foundation UI/settings with the fixture plugin is
-  recorded in
-  [specs/001-provider-limits-pill/quickstart.md](specs/001-provider-limits-pill/quickstart.md).
-- The native `add`/`update`/`remove` lifecycle was verified on 2026-12-14 against the
-  published `opencode-limits-pill@0.1.0` (same quickstart, §8, "Native lifecycle
-  validation"); the tasks in
-  [specs/001-provider-limits-pill/tasks.md](specs/001-provider-limits-pill/tasks.md) are
-  all complete.
+- All automated gates pass (`verify`, `pack:check`, `fixtures:build`).
+- DeepSeek live validation is a documented manual step
+  ([specs/002](specs/002-deepseek-balance-adapter/quickstart.md)); automated tests use
+  deterministic doubles.
+- Z.AI live validation has not been performed yet
+  ([specs/003](specs/003-zai-coding-plan-adapter/quickstart.md)); tests use doubles and a
+  live-shape fixture.
+- Moonshot live validation was performed on 2026-12-14 with an official `moonshotai` key:
+  the real endpoint returned `available_balance 4.9495897`, rendered as `$4.95` with the
+  rounded `USD` breakdown and `Sufficient for API calls: Yes`; the cross-platform key
+  mismatch produced China's `credential_rejected`, a missing China credential produced
+  `credential_missing`, and the key never surfaced
+  ([specs/004](specs/004-moonshot-balance-adapters/quickstart.md)). The China success path
+  remains a manual step (no `moonshotai-cn` key); the Desktop pill check passed on
+  2026-12-14. Automated tests use deterministic doubles over both platforms.
+- Foundation Desktop validation is recorded in
+  [specs/001](specs/001-provider-limits-pill/quickstart.md); the native lifecycle was
+  verified on 2026-12-14 against `opencode-limits-pill@0.1.0` (same quickstart, §8), and
+  all [001 tasks](specs/001-provider-limits-pill/tasks.md) are complete.
 
 ## License
 
