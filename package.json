@@ -1,0 +1,54 @@
+{
+  "name": "opencode-limits-pill",
+  "version": "0.1.0",
+  "description": "Provider-aware subscription limits pill for OpenCode Desktop",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "exports": {
+    ".": "./src/server/index.ts",
+    "./rpc": "./src/rpc.ts",
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  },
+  "files": [
+    "src",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src tests scripts vite.config.ts vitest.config.ts",
+    "test": "vitest run",
+    "depcruise": "depcruise src --config .dependency-cruiser.cjs",
+    "verify": "bun run typecheck && bun run lint && bun run depcruise && bun run test && bun run build",
+    "fixtures:build": "bun scripts/build-fixture.ts",
+    "pack:check": "bun scripts/check-package.ts",
+    "lifecycle:check": "bash scripts/lifecycle-check.sh"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.5.1"
+  },
+  "peerDependencies": {
+    "effect": "4.1.0",
+    "solid-js": "1.9.21"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@solidjs/testing-library": "0.8.10",
+    "@testing-library/jest-dom": "8.0.0",
+    "@types/node": "^22.12.0",
+    "dependency-cruiser": "18.9.1",
+    "effect": "4.1.0",
+    "jsdom": "31.3.0",
+    "solid-js": "1.9.21",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vite-plugin-solid": "2.11.17",
+    "vitest": "5.1.2"
+  }
+}

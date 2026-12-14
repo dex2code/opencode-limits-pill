@@ -1,0 +1,79 @@
+import type { Ui } from "@opencode/plugin/gui"
+import { type Component, onCleanup } from "solid-js"
+import type { SubscriptionState } from "../core/index.ts"
+
+/**
+ * The props of the presentational details dialog.
+ */
+export interface DetailsDialogProps {
+  /** The live subscription state. */
+  readonly state: () => SubscriptionState
+  /** Translates one copy key with optional placeholders. */
+  readonly t: (key: string, params?: Record<string, string | number | boolean>) => string
+  /** The host dialog and button components. */
+  readonly ui: Pick<Ui, "Dialog" | "Button">
+  /** Closes the host dialog. */
+  readonly onClose: () => void
+  /** Runs when the host removes the dialog content. */
+  readonly onClosed: () => void
+  /** Formats the stale state's last successful time. */
+  readonly formatTime?: (epochMilliseconds: number) => string
+}
+
+/**
+ * Renders loaded details, first-failure errors, or stale details with the error reason and
+ * last successful time. It never renders Markdown or HTML.
+ */
+export const DetailsDialog: Component<DetailsDialogProps> = (props) => {
+  onCleanup(() => props.onClosed())
+
+  const Dialog = props.ui.Dialog.bind(props.ui)
+  const Button = props.ui.Button.bind(props.ui)
+  const formatTime = (epochMilliseconds: number) =>
+    (props.formatTime ?? ((value: number) => new Date(value).toLocaleString()))(epochMilliseconds)
+
+  const title = () => {
+    switch (props.state().kind) {
+      case "failed":
+        return props.t("dialog.failed.title")
+      case "stale":
+        return props.t("dialog.stale.title")
+      default:
+        return props.t("dialog.loaded.title")
+    }
+  }
+
+  const body = () => {
+    const state = props.state()
+    switch (state.kind) {
+      case "loaded":
+        return state.detailText
+      case "failed":
+        return state.error.message.trim().length > 0
+          ? state.error.message
+          : props.t("dialog.fallback")
+      case "stale": {
+        const error =
+          state.error.message.trim().length > 0 ? state.error.message : props.t("dialog.fallback")
+        return `${state.detailText}\n\n${error}\n\n${props.t("dialog.stale.note", {
+          time: formatTime(state.lastSuccessAt),
+        })}`
+      }
+      default:
+        return ""
+    }
+  }
+
+  return (
+    <Dialog
+      title={title()}
+      footer={
+        <Button autofocus onClick={props.onClose}>
+          {props.t("dialog.close")}
+        </Button>
+      }
+    >
+      <div style={{ "white-space": "pre-wrap", "overflow-wrap": "anywhere" }}>{body()}</div>
+    </Dialog>
+  )
+}

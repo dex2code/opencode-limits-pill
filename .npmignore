@@ -1,0 +1,8 @@
+.specify/
+specs/
+tests/
+scripts/
+coverage/
+node_modules/
+*.log
+.env*

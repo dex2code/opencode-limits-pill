@@ -1,1 +1,8 @@
 .opencode/
+node_modules/
+dist/
+coverage/
+tests/fixtures/plugin/
+*.log
+.env*
+.DS_Store

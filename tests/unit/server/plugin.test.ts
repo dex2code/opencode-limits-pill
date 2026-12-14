@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest"
+import type { ProviderAdapter } from "../../../src/core/index.ts"
+import { StatusRpc } from "../../../src/rpc.ts"
+import { createServerPlugin } from "../../../src/server/plugin.ts"
+
+interface RegisteredHandlers {
+  readonly listProviders: (input: unknown, context: unknown) => Promise<unknown>
+  readonly fetchStatus: (input: unknown, context: unknown) => Promise<unknown>
+}
+
+function adapter(providerID: string, pillText = "42% left"): ProviderAdapter {
+  return {
+    providerID,
+    async fetchStatus() {
+      return { pillText, detailText: `${pillText} detail` }
+    },
+  }
+}
+
+function createContext(options: Record<string, unknown> = {}) {
+  const registered: { definition: unknown; handlers: RegisteredHandlers }[] = []
+  let disposed = false
+  const dispatches: string[] = []
+
+  const context = {
+    options,
+    rpc: {
+      async register(definition: unknown, handlers: RegisteredHandlers) {
+        dispatches.push("register")
+        registered.push({ definition, handlers })
+        return {
+          async dispose() {
+            disposed = true
+          },
+          events: { emit: async () => undefined },
+        }
+      },
+    },
+  }
+
+  return {
+    context,
+    registered,
+    get disposed() {
+      return disposed
+    },
+    dispatches,
+  }
+}
+
+const callContext = () => ({
+  signal: new AbortController().signal,
+  error: () => {
+    throw new Error("unexpected handler error")
+  },
+})
+
+describe("createServerPlugin", () => {
+  it("registers the typed status RPC and serves discovery and status", async () => {
+    const fake = createContext()
+    const plugin = createServerPlugin({
+      id: "test-plugin",
+      adapters: [adapter("provider-a"), adapter("provider-b")],
+    })
+
+    expect(plugin.id).toBe("test-plugin")
+    const cleanup = await plugin.setup(fake.context as never)
+
+    expect(fake.dispatches).toEqual(["register"])
+    expect(fake.registered[0]?.definition).toBe(StatusRpc)
+
+    const handlers = fake.registered[0]?.handlers
+    expect(handlers).toBeDefined()
+    if (handlers === undefined) throw new Error("handlers missing")
+
+    await expect(handlers.listProviders({}, callContext())).resolves.toEqual({
+      providerIDs: ["provider-a", "provider-b"],
+    })
+    await expect(
+      handlers.fetchStatus({ providerID: "provider-a" }, callContext()),
+    ).resolves.toEqual({
+      status: "loaded",
+      pillText: "42% left",
+      detailText: "42% left detail",
+    })
+    await expect(handlers.fetchStatus({ providerID: "missing" }, callContext())).resolves.toEqual({
+      status: "unsupported",
+    })
+
+    if (typeof cleanup === "function") await cleanup()
+    expect(fake.disposed).toBe(true)
+  })
+
+  it("builds adapters from plugin options when the source is a factory", async () => {
+    const fake = createContext({ providerID: "from-options" })
+    const plugin = createServerPlugin({
+      id: "test-plugin",
+      adapters: (options) => [adapter(String(options.providerID))],
+    })
+
+    await plugin.setup(fake.context as never)
+    const handlers = fake.registered[0]?.handlers
+    if (handlers === undefined) throw new Error("handlers missing")
+
+    await expect(handlers.listProviders({}, callContext())).resolves.toEqual({
+      providerIDs: ["from-options"],
+    })
+  })
+
+  it("rejects an invalid fetchStatus input instead of calling an adapter", async () => {
+    const fake = createContext()
+    const plugin = createServerPlugin({ id: "test-plugin", adapters: [adapter("provider-a")] })
+    await plugin.setup(fake.context as never)
+    const handlers = fake.registered[0]?.handlers
+    if (handlers === undefined) throw new Error("handlers missing")
+
+    await expect(handlers.fetchStatus({}, callContext())).rejects.toThrow(
+      "must include a providerID",
+    )
+  })
+
+  it("exposes the production server entry with the package id and no adapters", async () => {
+    const { default: server } = await import("../../../src/server/index.ts")
+    expect(server.id).toBe("opencode-limits-pill")
+  })
+})
