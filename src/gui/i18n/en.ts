@@ -11,6 +11,8 @@ export const en = {
   "dialog.loaded.title": "Subscription status",
   "dialog.failed.title": "Subscription data unavailable",
   "dialog.stale.title": "Subscription status (stale)",
+  "dialog.refresh": "Refresh",
+  "dialog.refreshing": "Refreshing...",
   "dialog.close": "Close",
   "dialog.fallback": "Subscription data could not be retrieved.",
   "dialog.stale.note": "Last successful update: {{time}}",

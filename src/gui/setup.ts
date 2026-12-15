@@ -84,6 +84,8 @@ export interface SubscriptionRuntimeOptions {
   readonly intervalSeconds: IntervalReader
   /** Receives every state transition. */
   readonly onStateChange: (state: SubscriptionState) => void
+  /** Receives the active controller's in-flight transitions; `false` is re-emitted on replacement. */
+  readonly onInFlightChange?: (inFlight: boolean) => void
 }
 
 /**
@@ -98,6 +100,7 @@ export class SubscriptionRuntime {
   #controller: SubscriptionController | undefined
   #state: SubscriptionState = hiddenState()
   #generation = 0
+  #inFlight = false
 
   /**
    * @param options - The status client and scheduling ports.
@@ -131,6 +134,10 @@ export class SubscriptionRuntime {
     this.#controller?.dispose()
     this.#controller = undefined
     this.#target = next
+    if (this.#inFlight) {
+      this.#inFlight = false
+      this.#options.onInFlightChange?.(false)
+    }
 
     if (next === undefined) {
       this.#setState(hiddenState())
@@ -147,10 +154,23 @@ export class SubscriptionRuntime {
         if (generation !== this.#generation) return
         this.#setState(state)
       },
+      onInFlightChange: (value) => {
+        if (generation !== this.#generation) return
+        this.#inFlight = value
+        this.#options.onInFlightChange?.(value)
+      },
     })
 
     this.#controller = controller
     controller.start()
+  }
+
+  /**
+   * Forwards a user-triggered refresh to the active controller. A no-op without a target:
+   * nothing is displayed, so no refresh control exists.
+   */
+  refresh(): void {
+    this.#controller?.refresh()
   }
 
   /**
@@ -169,6 +189,10 @@ export class SubscriptionRuntime {
     this.#controller = undefined
     this.#target = undefined
     if (this.#state.kind !== "hidden") this.#setState(hiddenState())
+    if (this.#inFlight) {
+      this.#inFlight = false
+      this.#options.onInFlightChange?.(false)
+    }
   }
 
   #setState(next: SubscriptionState): void {
@@ -194,19 +218,32 @@ export function restoreFocus(
 }
 
 /**
+ * The live refresh controls handed to the rendered details dialog.
+ */
+export interface DialogRefreshControls {
+  /** True while the active target's retrieval attempt is in flight. */
+  readonly inFlight: Accessor<boolean>
+  /** Triggers an immediate retrieval attempt (user click). */
+  readonly refresh: () => void
+}
+
+/**
  * The injected dependencies of the dialog lifecycle.
  */
 export interface DialogLifecycleOptions {
   /** Opens a host dialog and returns its handle. */
   readonly open: (render: (dialog: DialogHandle) => JSX.Element) => DialogHandle
-  /** Renders the dialog content with the live state and close cleanup. */
+  /** Renders the dialog content with the live state, refresh controls, and close cleanup. */
   readonly render: (
     dialog: DialogHandle,
     state: Accessor<SubscriptionState>,
     onClosed: () => void,
+    controls: DialogRefreshControls,
   ) => JSX.Element
   /** Restores focus after a user-visible close. */
   readonly focusAfterClose: () => void
+  /** The live refresh controls handed to the rendered dialog. */
+  readonly controls: DialogRefreshControls
 }
 
 /**
@@ -245,7 +282,12 @@ export class DialogLifecycle {
 
     const generation = ++this.#generation
     this.#handle = this.#options.open((dialog) =>
-      this.#options.render(dialog, this.#state, () => this.#closed(generation)),
+      this.#options.render(
+        dialog,
+        this.#state,
+        () => this.#closed(generation),
+        this.#options.controls,
+      ),
     )
   }
 
@@ -278,6 +320,7 @@ export class DialogLifecycle {
 export const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const [catalog, setCatalog] = createSignal<ReadonlySet<string>>(new Set())
   const [state, setState] = createSignal<SubscriptionState>(hiddenState())
+  const [inFlight, setInFlight] = createSignal(false)
   const translate = (key: string, params?: Record<string, string | number | boolean>) =>
     ctx.t(key, params)
 
@@ -336,15 +379,21 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
             : undefined
         return ctx.dialogs.open(render)
       },
-      render: (dialog, stateAccessor, onClosed) =>
+      render: (dialog, stateAccessor, onClosed, controls) =>
         createComponent(DetailsDialog, {
           state: stateAccessor,
           t: translate,
           ui: ctx.ui,
+          inFlight: controls.inFlight,
+          onRefresh: controls.refresh,
           onClose: () => dialog.close(),
           onClosed,
         }),
       focusAfterClose,
+      controls: {
+        inFlight,
+        refresh: () => runtime.refresh(),
+      },
     },
     state,
   )
@@ -358,6 +407,7 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
       setState(next)
       dialogs.sync(next)
     },
+    onInFlightChange: (value) => setInFlight(value),
   })
 
   const activeTarget = (): ActiveTarget | undefined =>

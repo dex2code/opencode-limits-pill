@@ -18,6 +18,10 @@ export interface DetailsDialogProps {
   readonly onClosed: () => void
   /** Formats the stale state's last successful time. */
   readonly formatTime?: (epochMilliseconds: number) => string
+  /** True while a retrieval attempt is in flight; makes the Refresh control busy. */
+  readonly inFlight?: () => boolean
+  /** Triggers an immediate retrieval attempt; the Refresh control renders only when present. */
+  readonly onRefresh?: () => void
 }
 
 /**
@@ -67,13 +71,22 @@ export const DetailsDialog: Component<DetailsDialogProps> = (props) => {
     }
   }
 
+  const inFlight = () => props.inFlight?.() === true
+
   return (
     <Dialog
       title={title()}
       footer={
-        <Button autofocus onClick={props.onClose}>
-          {props.t("dialog.close")}
-        </Button>
+        <>
+          {props.onRefresh === undefined ? undefined : (
+            <Button busy={inFlight()} onClick={() => props.onRefresh?.()}>
+              {inFlight() ? props.t("dialog.refreshing") : props.t("dialog.refresh")}
+            </Button>
+          )}
+          <Button autofocus onClick={props.onClose}>
+            {props.t("dialog.close")}
+          </Button>
+        </>
       }
     >
       <div style={{ "white-space": "pre-wrap", "overflow-wrap": "anywhere" }}>{body()}</div>

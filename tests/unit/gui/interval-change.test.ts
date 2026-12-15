@@ -56,6 +56,10 @@ describe("interval changes while the dialog is open", () => {
         return null as unknown as JSX.Element
       },
       focusAfterClose: vi.fn(),
+      controls: {
+        inFlight: () => false,
+        refresh: () => undefined,
+      },
     }
     const lifecycle = new DialogLifecycle(options, () => runtime.state)
     lifecycle.openCurrent()

@@ -42,9 +42,11 @@ the current state.
 ## Runtime and refresh
 
 `SubscriptionRuntime` owns exactly one `SubscriptionController` at a time and exposes the
-current state through `onStateChange`. `setTarget` handles target switches and hiding;
-`reschedule()` forwards interval changes to the active controller; `dispose()` tears down
-the controller and hides.
+current state through `onStateChange` and the in-flight flag through `onInFlightChange`
+(re-emitting `false` when the controller is replaced or disposed). `setTarget` handles
+target switches and hiding; `refresh()` forwards a user-triggered retrieval to the active
+controller; `reschedule()` forwards interval changes to the active controller;
+`dispose()` tears down the controller and hides.
 
 `createRpcStatusClient(getRpc)` adapts the shared `StatusRpc` contract to
 `ProviderStatusClient`:
@@ -86,7 +88,11 @@ no Markdown or HTML:
 | `failed` | `Subscription data unavailable`                           | error message, or `Subscription data could not be retrieved.` when empty/whitespace                                       |
 | `stale`  | adapter `detailTitle`, else `Subscription status (stale)` | `detailText`, then error message (or fallback), then `Last successful update: <localized time>`, separated by blank lines |
 
-The footer has an autofocus `Close` button. `DialogLifecycle`:
+The footer has an autofocus `Close` button and, when the state is openable, a `Refresh`
+control before it. `Refresh` starts an immediate retrieval (see `DialogRefreshControls`):
+while an attempt is in flight it turns busy (`Refreshing...`, not clickable), the dialog
+stays open with its content frozen, and the pill keeps its previous appearance until the
+outcome arrives. `DialogLifecycle`:
 
 - opens only for openable states (`loaded`, `failed`, `stale`); never during `retrieving`
   or `hidden`;
@@ -120,5 +126,6 @@ interval (or starts at 180 when none was saved).
 
 ## English copy
 
-All visible copy is fixed English in `i18n/en.ts`: pill labels/titles, dialog titles/Close
-button/stale note/fallback, settings page titles/description/label/validation error.
+All visible copy is fixed English in `i18n/en.ts`: pill labels/titles, dialog
+titles/Close button/Refresh controls (`Refresh`, `Refreshing...`)/stale note/fallback,
+settings page titles/description/label/validation error.

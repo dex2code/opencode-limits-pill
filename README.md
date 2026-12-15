@@ -257,6 +257,10 @@ References: [global balance endpoint](https://platform.moonshot.ai/docs/api/bala
   blank-line separated.
 - An open dialog updates in place on refresh without closing. Closes via `Close`, Escape,
   outside click, or a target change; never opens while retrieving.
+- A `Refresh` control in the footer (next to `Close`, which keeps focus) triggers an
+  immediate retrieval in every openable state. While the request runs, the dialog stays
+  open with its content frozen and the control shows `Refreshing...` and cannot be
+  clicked; the pill keeps its previous appearance until the outcome arrives.
 - Focus: the Close button first; on close, focus returns to the pill if still mounted,
   else the prompt input; teardown closes without restoring focus.
 
@@ -264,6 +268,9 @@ References: [global balance endpoint](https://platform.moonshot.ai/docs/api/bala
 
 - Immediate retrieval on activation, then every 180 seconds by default; single-flight —
   the next refresh schedules after the current one settles.
+- The dialog's `Refresh` control starts an extra immediate retrieval on demand (single
+  flight with scheduled refreshes); the next scheduled refresh is measured from its
+  completion.
 - Changing the interval reschedules the pending refresh without an app restart.
 - After a successful load, a failed refresh keeps the text stale with the error reason; a
   first-retrieval failure shows `Failed to get data!`.

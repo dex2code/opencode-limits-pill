@@ -215,4 +215,132 @@ describe("SubscriptionRuntime", () => {
     expect(runtime.state).toEqual({ kind: "hidden" })
     expect(scheduler.active).toHaveLength(0)
   })
+
+  it("re-emits false when disposed mid-flight and drops the late controller callback", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const client = createFakeStatusClient(["provider-a"], async () => pending.promise)
+    const inFlight: boolean[] = []
+    const runtime = new SubscriptionRuntime({
+      client,
+      clock: new ManualClock(1),
+      scheduler: new ManualScheduler(),
+      intervalSeconds: () => 180,
+      onStateChange: () => undefined,
+      onInFlightChange: (value) => inFlight.push(value),
+    })
+
+    runtime.setTarget(target("session-a", "provider-a"))
+    expect(inFlight).toEqual([true])
+
+    runtime.dispose()
+    expect(inFlight).toEqual([true, false])
+
+    pending.resolve({ status: "loaded", pillText: "late", detailText: "late" })
+    await flushMicrotasks()
+    expect(inFlight).toEqual([true, false])
+  })
+})
+
+describe("SubscriptionRuntime manual refresh", () => {
+  it("refresh is a no-op without an active target", () => {
+    const client = createFakeStatusClient(["provider-a"], async () => ({
+      status: "loaded",
+      pillText: "42% left",
+      detailText: "detail",
+    }))
+    const runtime = new SubscriptionRuntime({
+      client,
+      clock: new ManualClock(1),
+      scheduler: new ManualScheduler(),
+      intervalSeconds: () => 180,
+      onStateChange: () => undefined,
+    })
+
+    runtime.refresh()
+    expect(client.calls).toHaveLength(0)
+    expect(runtime.state).toEqual({ kind: "hidden" })
+  })
+
+  it("forwards refresh to the active controller once the current attempt settles", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    let call = 0
+    const client = createFakeStatusClient(["provider-a"], async () => {
+      call += 1
+      return call === 1
+        ? pending.promise
+        : { status: "loaded", pillText: "fresh", detailText: "fresh" }
+    })
+    const inFlight: boolean[] = []
+    const runtime = new SubscriptionRuntime({
+      client,
+      clock: new ManualClock(1),
+      scheduler: new ManualScheduler(),
+      intervalSeconds: () => 180,
+      onStateChange: () => undefined,
+      onInFlightChange: (value) => inFlight.push(value),
+    })
+
+    runtime.setTarget(target("session-a", "provider-a"))
+    runtime.refresh()
+    expect(client.calls).toHaveLength(1)
+    expect(inFlight).toEqual([true])
+
+    pending.resolve({ status: "loaded", pillText: "42% left", detailText: "detail" })
+    await flushMicrotasks()
+    expect(inFlight).toEqual([true, false])
+
+    runtime.refresh()
+    expect(client.calls).toHaveLength(2)
+    expect(inFlight).toEqual([true, false, true])
+
+    await flushMicrotasks()
+    expect(inFlight).toEqual([true, false, true, false])
+    expect(runtime.state).toEqual({
+      kind: "loaded",
+      pillText: "fresh",
+      detailText: "fresh",
+      lastSuccessAt: 1,
+    })
+  })
+
+  it("re-emits false when the controller is replaced mid-flight and drops the stale callback", async () => {
+    const first = deferred<ProviderStatusResult>()
+    const second = deferred<ProviderStatusResult>()
+    let call = 0
+    const client = createFakeStatusClient(["provider-a", "provider-b"], async () => {
+      call += 1
+      return call === 1 ? first.promise : second.promise
+    })
+    const inFlight: boolean[] = []
+    const runtime = new SubscriptionRuntime({
+      client,
+      clock: new ManualClock(1),
+      scheduler: new ManualScheduler(),
+      intervalSeconds: () => 180,
+      onStateChange: () => undefined,
+      onInFlightChange: (value) => inFlight.push(value),
+    })
+
+    runtime.setTarget(target("session-a", "provider-a"))
+    expect(inFlight).toEqual([true])
+
+    // The runtime re-emits false for the replaced mid-flight controller, then the new target's
+    // initial attempt starts synchronously and reports true.
+    runtime.setTarget(target("session-b", "provider-b"))
+    expect(inFlight).toEqual([true, false, true])
+
+    first.resolve({ status: "loaded", pillText: "from-a", detailText: "a" })
+    await flushMicrotasks()
+    expect(inFlight).toEqual([true, false, true])
+
+    second.resolve({ status: "loaded", pillText: "from-b", detailText: "b" })
+    await flushMicrotasks()
+    expect(inFlight).toEqual([true, false, true, false])
+    expect(runtime.state).toEqual({
+      kind: "loaded",
+      pillText: "from-b",
+      detailText: "b",
+      lastSuccessAt: 1,
+    })
+  })
 })

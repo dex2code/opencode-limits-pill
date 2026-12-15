@@ -5,12 +5,17 @@ import type { SubscriptionState } from "../../../src/core/index.ts"
 import {
   DialogLifecycle,
   type DialogLifecycleOptions,
+  type DialogRefreshControls,
   restoreFocus,
 } from "../../../src/gui/setup.ts"
 
-function createHarness(initial: SubscriptionState) {
+function createHarness(
+  initial: SubscriptionState,
+  controlsOverrides?: Partial<DialogRefreshControls>,
+) {
   let state = initial
   let capturedState: Accessor<SubscriptionState> | undefined
+  let capturedControls: DialogRefreshControls | undefined
   let closed: (() => void) | undefined
 
   const handle: DialogHandle = {
@@ -23,12 +28,18 @@ function createHarness(initial: SubscriptionState) {
   const focusAfterClose = vi.fn()
   const options: DialogLifecycleOptions = {
     open,
-    render: (_dialog, stateAccessor, onClosed) => {
+    render: (_dialog, stateAccessor, onClosed, controls) => {
       capturedState = stateAccessor
+      capturedControls = controls
       closed = onClosed
       return null as unknown as JSX.Element
     },
     focusAfterClose,
+    controls: {
+      inFlight: () => false,
+      refresh: () => undefined,
+      ...controlsOverrides,
+    },
   }
   const lifecycle = new DialogLifecycle(options, () => state)
 
@@ -38,6 +49,7 @@ function createHarness(initial: SubscriptionState) {
     handle,
     focusAfterClose,
     getState: () => capturedState?.(),
+    getControls: () => capturedControls,
     setState: (next: SubscriptionState) => {
       state = next
     },
@@ -105,6 +117,35 @@ describe("DialogLifecycle", () => {
       expect(harness.lifecycle.isOpen).toBe(false)
       expect(harness.focusAfterClose).toHaveBeenCalledTimes(1)
     }
+  })
+
+  it("keeps the dialog open while an attempt keeps the state openable", () => {
+    const harness = createHarness(failed)
+    harness.lifecycle.openCurrent()
+
+    // A manual refresh does not change the state; syncing the same state must not close.
+    harness.lifecycle.sync(failed)
+
+    expect(harness.lifecycle.isOpen).toBe(true)
+    expect(harness.handle.close).not.toHaveBeenCalled()
+    expect(harness.focusAfterClose).not.toHaveBeenCalled()
+  })
+
+  it("passes the live refresh controls to the rendered dialog", () => {
+    let flag = false
+    const refresh = vi.fn()
+    const harness = createHarness(loaded, { inFlight: () => flag, refresh })
+    harness.lifecycle.openCurrent()
+
+    const controls = harness.getControls()
+    expect(controls).toBeDefined()
+    expect(controls?.inFlight()).toBe(false)
+
+    controls?.refresh()
+    expect(refresh).toHaveBeenCalledTimes(1)
+
+    flag = true
+    expect(controls?.inFlight()).toBe(true)
   })
 
   it("closes on disposal without restoring focus", () => {

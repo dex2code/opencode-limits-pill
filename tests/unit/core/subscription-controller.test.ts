@@ -32,6 +32,7 @@ function controller(
     return result(attempt)
   })
   const states: SubscriptionState[] = []
+  const inFlight: boolean[] = []
   const instance = new SubscriptionController({
     client,
     target,
@@ -39,8 +40,9 @@ function controller(
     scheduler,
     intervalSeconds: () => intervalSeconds,
     onStateChange: (state) => states.push(state),
+    onInFlightChange: (value) => inFlight.push(value),
   })
-  return { instance, scheduler, clock, client, states }
+  return { instance, scheduler, clock, client, states, inFlight }
 }
 
 describe("SubscriptionController", () => {
@@ -280,5 +282,355 @@ describe("SubscriptionController", () => {
 
     expect(instance.state).toEqual({ kind: "hidden" })
     expect(scheduler.active).toHaveLength(0)
+  })
+})
+
+describe("SubscriptionController manual refresh", () => {
+  it("ignores refresh before start, after dispose, and while an attempt is in flight", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const { instance, client } = controller(() => pending.promise)
+
+    instance.refresh()
+    expect(client.calls).toHaveLength(0)
+
+    instance.start()
+    instance.refresh()
+    expect(client.calls).toHaveLength(1)
+
+    instance.dispose()
+    instance.refresh()
+    expect(client.calls).toHaveLength(1)
+  })
+
+  it("emits no state at refresh start and keeps the display until the attempt settles", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const { instance, states } = controller(async (attempt) => {
+      if (attempt === 1) return { status: "loaded", pillText: "42% left", detailText: "detail" }
+      return pending.promise
+    })
+
+    instance.start()
+    await flushMicrotasks()
+    expect(instance.state.kind).toBe("loaded")
+    const statesBeforeRefresh = states.length
+
+    instance.refresh()
+    expect(states).toHaveLength(statesBeforeRefresh)
+    expect(instance.state.kind).toBe("loaded")
+
+    pending.resolve({ status: "loaded", pillText: "fresh", detailText: "fresh" })
+    await flushMicrotasks()
+    expect(instance.state).toEqual({
+      kind: "loaded",
+      pillText: "fresh",
+      detailText: "fresh",
+      lastSuccessAt: 1_000,
+    })
+  })
+
+  it("reports in-flight transitions exactly once per attempt for every origin", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const { instance, scheduler, inFlight } = controller(async (attempt) => {
+      if (attempt === 1) return { status: "loaded", pillText: "first", detailText: "first" }
+      if (attempt === 2) throw new ProviderAdapterError("periodic failure")
+      return pending.promise
+    })
+
+    instance.start()
+    await flushMicrotasks()
+    expect(inFlight).toEqual([true, false])
+
+    scheduler.runNext()
+    await flushMicrotasks()
+    expect(inFlight).toEqual([true, false, true, false])
+
+    instance.refresh()
+    expect(inFlight).toEqual([true, false, true, false, true])
+
+    pending.resolve({ status: "loaded", pillText: "fresh", detailText: "fresh" })
+    await flushMicrotasks()
+    expect(inFlight).toEqual([true, false, true, false, true, false])
+  })
+
+  it("exposes the in-flight flag on the controller", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const { instance } = controller(() => pending.promise)
+
+    expect(instance.inFlight).toBe(false)
+
+    instance.start()
+    expect(instance.inFlight).toBe(true)
+
+    pending.resolve({ status: "loaded", pillText: "42% left", detailText: "detail" })
+    await flushMicrotasks()
+    expect(instance.inFlight).toBe(false)
+  })
+
+  it("cancels the pending refresh on manual refresh and reschedules from completion", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const { instance, scheduler } = controller(async (attempt) => {
+      if (attempt === 1) return { status: "loaded", pillText: "42% left", detailText: "detail" }
+      return pending.promise
+    })
+
+    instance.start()
+    await flushMicrotasks()
+    const scheduled = scheduler.active[0]
+    expect(scheduled?.milliseconds).toBe(180_000)
+
+    instance.refresh()
+    expect(scheduled?.cancelled).toBe(true)
+    expect(scheduler.active).toHaveLength(0)
+
+    pending.resolve({ status: "loaded", pillText: "fresh", detailText: "fresh" })
+    await flushMicrotasks()
+    expect(scheduler.active).toHaveLength(1)
+    expect(scheduler.active[0]?.milliseconds).toBe(180_000)
+  })
+
+  it("discards the outcome of a manual refresh when disposed mid-flight", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const { instance, client, scheduler } = controller(async (attempt) => {
+      if (attempt === 1) return { status: "loaded", pillText: "42% left", detailText: "detail" }
+      return pending.promise
+    })
+
+    instance.start()
+    await flushMicrotasks()
+    const loaded = instance.state
+
+    instance.refresh()
+    const call = client.calls[1]
+    expect(call).toBeDefined()
+
+    instance.dispose()
+    expect(call?.signal.aborted).toBe(true)
+    expect(scheduler.active).toHaveLength(0)
+
+    pending.resolve({ status: "loaded", pillText: "late", detailText: "late" })
+    await flushMicrotasks()
+    expect(instance.state).toEqual(loaded)
+  })
+
+  it("hides and stops scheduling when a manual refresh reports an unsupported provider", async () => {
+    const { instance, scheduler, client } = controller(async (attempt) => {
+      if (attempt === 1) return { status: "loaded", pillText: "42% left", detailText: "detail" }
+      return { status: "unsupported" }
+    })
+
+    instance.start()
+    await flushMicrotasks()
+
+    instance.refresh()
+    await flushMicrotasks()
+
+    expect(instance.state).toEqual({ kind: "hidden" })
+    expect(scheduler.active).toHaveLength(0)
+
+    instance.refresh()
+    await flushMicrotasks()
+    expect(client.calls).toHaveLength(2)
+  })
+})
+
+describe("SubscriptionController manual refresh from failure", () => {
+  it("turns a manual success from the failure state into the loaded display", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const { instance, clock, states } = controller(async (attempt) => {
+      if (attempt === 1) throw new ProviderAdapterError("first failure")
+      return pending.promise
+    })
+
+    instance.start()
+    await flushMicrotasks()
+    expect(instance.state).toEqual({ kind: "failed", error: { message: "first failure" } })
+    states.length = 0
+
+    clock.advance(5_000)
+    instance.refresh()
+    pending.resolve({ status: "loaded", pillText: "42% left", detailText: "fresh detail" })
+    await flushMicrotasks()
+
+    expect(instance.state).toEqual({
+      kind: "loaded",
+      pillText: "42% left",
+      detailText: "fresh detail",
+      lastSuccessAt: 6_000,
+    })
+    expect(states).toEqual([instance.state])
+  })
+
+  it("keeps the failure display and the latest error when a manual refresh fails again", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const { instance, clock } = controller(async (attempt) => {
+      if (attempt === 1) throw new ProviderAdapterError("first failure")
+      return pending.promise
+    })
+
+    instance.start()
+    await flushMicrotasks()
+    clock.advance(5_000)
+
+    instance.refresh()
+    pending.reject(new ProviderAdapterError("retry failure"))
+    await flushMicrotasks()
+
+    expect(instance.state).toEqual({ kind: "failed", error: { message: "retry failure" } })
+  })
+
+  it("starts exactly one attempt when the refresh control is activated repeatedly", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const { instance, client } = controller(async (attempt) => {
+      if (attempt === 1) throw new ProviderAdapterError("first failure")
+      return pending.promise
+    })
+
+    instance.start()
+    await flushMicrotasks()
+
+    instance.refresh()
+    instance.refresh()
+    instance.refresh()
+    expect(client.calls).toHaveLength(2)
+
+    pending.resolve({ status: "loaded", pillText: "42% left", detailText: "fresh" })
+    await flushMicrotasks()
+    expect(instance.state.kind).toBe("loaded")
+  })
+})
+
+describe("SubscriptionController manual refresh from stale", () => {
+  function staleController(handler: (attempt: number) => Promise<ProviderStatusResult>) {
+    const harness = controller(async (attempt) => {
+      if (attempt === 1) return { status: "loaded", pillText: "42% left", detailText: "old detail" }
+      if (attempt === 2) throw new ProviderAdapterError("periodic failure")
+      return handler(attempt)
+    })
+
+    return harness
+  }
+
+  async function startStale(harness: ReturnType<typeof staleController>) {
+    harness.instance.start()
+    await flushMicrotasks()
+    harness.scheduler.runNext()
+    await flushMicrotasks()
+    expect(harness.instance.state).toEqual({
+      kind: "stale",
+      pillText: "42% left",
+      detailText: "old detail",
+      error: { message: "periodic failure" },
+      lastSuccessAt: 1_000,
+    })
+  }
+
+  it("keeps the retained snapshot untouched while the manual attempt is in flight", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const harness = staleController(() => pending.promise)
+    await startStale(harness)
+
+    harness.instance.refresh()
+    expect(harness.instance.state).toEqual({
+      kind: "stale",
+      pillText: "42% left",
+      detailText: "old detail",
+      error: { message: "periodic failure" },
+      lastSuccessAt: 1_000,
+    })
+
+    pending.resolve({ status: "loaded", pillText: "fresh", detailText: "fresh" })
+    await flushMicrotasks()
+  })
+
+  it("turns a manual success from the stale state into a fully fresh loaded display", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const harness = staleController(() => pending.promise)
+    await startStale(harness)
+
+    harness.clock.advance(5_000)
+    harness.instance.refresh()
+    pending.resolve({
+      status: "loaded",
+      pillText: "64% left",
+      detailText: "fresh detail",
+      detailTitle: "GLM Coding Plan Lite",
+    })
+    await flushMicrotasks()
+
+    expect(harness.instance.state).toEqual({
+      kind: "loaded",
+      pillText: "64% left",
+      detailText: "fresh detail",
+      detailTitle: "GLM Coding Plan Lite",
+      lastSuccessAt: 6_000,
+    })
+    expect(Object.keys(harness.instance.state)).not.toContain("error")
+  })
+
+  it("retains the stale data and reports the latest error when the manual attempt fails", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const harness = staleController(() => pending.promise)
+    await startStale(harness)
+
+    harness.clock.advance(5_000)
+    harness.instance.refresh()
+    pending.reject(new ProviderAdapterError("retry failure"))
+    await flushMicrotasks()
+
+    expect(harness.instance.state).toEqual({
+      kind: "stale",
+      pillText: "42% left",
+      detailText: "old detail",
+      error: { message: "retry failure" },
+      lastSuccessAt: 1_000,
+    })
+  })
+})
+
+describe("SubscriptionController manual refresh from loaded", () => {
+  it("replaces healthy data with the fresh response on a manual success", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const { instance, clock } = controller(async (attempt) => {
+      if (attempt === 1) return { status: "loaded", pillText: "42% left", detailText: "old data" }
+      return pending.promise
+    })
+
+    instance.start()
+    await flushMicrotasks()
+
+    clock.advance(5_000)
+    instance.refresh()
+    pending.resolve({ status: "loaded", pillText: "64% left", detailText: "fresh data" })
+    await flushMicrotasks()
+
+    expect(instance.state).toEqual({
+      kind: "loaded",
+      pillText: "64% left",
+      detailText: "fresh data",
+      lastSuccessAt: 6_000,
+    })
+  })
+
+  it("turns the healthy display stale on a manual failure, like a failed scheduled refresh", async () => {
+    const pending = deferred<ProviderStatusResult>()
+    const { instance } = controller(async (attempt) => {
+      if (attempt === 1) return { status: "loaded", pillText: "42% left", detailText: "old data" }
+      return pending.promise
+    })
+
+    instance.start()
+    await flushMicrotasks()
+
+    instance.refresh()
+    pending.reject(new ProviderAdapterError("manual failure"))
+    await flushMicrotasks()
+
+    expect(instance.state).toEqual({
+      kind: "stale",
+      pillText: "42% left",
+      detailText: "old data",
+      error: { message: "manual failure" },
+      lastSuccessAt: 1_000,
+    })
   })
 })

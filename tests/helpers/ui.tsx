@@ -30,7 +30,12 @@ export function Button(props: UiButtonProps) {
     <button
       type="button"
       data-autofocus={props.autofocus === true ? "true" : "false"}
-      onClick={props.onClick}
+      data-busy={props.busy === true ? "true" : "false"}
+      data-disabled={props.disabled === true ? "true" : "false"}
+      onClick={(event) => {
+        if (props.busy === true || props.disabled === true) return
+        props.onClick?.(event)
+      }}
     >
       {props.children}
     </button>

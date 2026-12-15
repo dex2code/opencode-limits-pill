@@ -60,6 +60,8 @@ export interface SubscriptionControllerOptions {
   readonly intervalSeconds: IntervalReader
   /** Receives every state transition. */
   readonly onStateChange?: (state: SubscriptionState) => void
+  /** Receives in-flight transitions of the retrieval attempt (true at start, false at settle). */
+  readonly onInFlightChange?: (inFlight: boolean) => void
 }
 
 /**
@@ -125,6 +127,27 @@ export class SubscriptionController {
   }
 
   /**
+   * True while exactly one retrieval attempt (initial, scheduled, or user-triggered) is in flight.
+   */
+  get inFlight(): boolean {
+    return this.#inFlight
+  }
+
+  /**
+   * Starts an immediate retrieval attempt (user-triggered refresh).
+   *
+   * A no-op when the controller was not started, is disposed, or an attempt is already in flight —
+   * concurrent attempts are impossible. Cancels the pending scheduled refresh; the next scheduled
+   * refresh is measured from this attempt's completion.
+   */
+  refresh(): void {
+    if (!this.#started || this.#disposed || this.#inFlight) return
+    this.#cancelTimer?.()
+    this.#cancelTimer = undefined
+    void this.#fetch()
+  }
+
+  /**
    * Applies a new interval to a pending schedule. An in-flight request reschedules after it
    * settles, so overlapping requests remain impossible.
    */
@@ -149,6 +172,7 @@ export class SubscriptionController {
     if (this.#disposed || this.#inFlight) return
 
     this.#inFlight = true
+    this.#options.onInFlightChange?.(true)
     const abortController = new AbortController()
     this.#abortController = abortController
 
@@ -183,6 +207,7 @@ export class SubscriptionController {
     } finally {
       if (this.#abortController === abortController) this.#abortController = undefined
       this.#inFlight = false
+      this.#options.onInFlightChange?.(false)
       if (this.#started && !this.#disposed) this.#scheduleNext()
     }
   }
