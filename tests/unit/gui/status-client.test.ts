@@ -1,115 +1,108 @@
-import { describe, expect, it, vi } from "vitest"
-import { GENERIC_FAILURE_MESSAGE } from "../../../src/core/index.ts"
-import { createRpcStatusClient, type StatusRpcClient } from "../../../src/gui/status-client.ts"
-import { abortError } from "../../helpers/fakes.ts"
+import { describe, expect, it } from "vitest"
+import { GENERIC_FAILURE_MESSAGE } from "../../../src/core/index"
+import type { StatusGateway } from "../../../src/gui/ports"
+import { createRpcStatusClient } from "../../../src/gui/status-client"
 
-function rpc(overrides: Partial<StatusRpcClient> = {}): StatusRpcClient {
+function createScriptableGateway() {
+  const scripted = new Map<string, (() => Promise<unknown>) | unknown>()
+  const gateway: StatusGateway = {
+    async call(method) {
+      const scriptedResponse = scripted.get(method)
+      if (scriptedResponse === undefined) throw new Error(`no response scripted for ${method}`)
+      return typeof scriptedResponse === "function" ? scriptedResponse() : scriptedResponse
+    },
+  }
   return {
-    async listProviders() {
-      return { providerIDs: ["provider-a"] }
+    gateway,
+    setResponse(method: string, response: unknown): void {
+      scripted.set(method, response)
     },
-    async fetchStatus() {
-      return { status: "loaded", pillText: "42% left", detailText: "detail" }
+    setRejection(method: string, reason: unknown): void {
+      scripted.set(method, async () => {
+        throw reason
+      })
     },
-    ...overrides,
   }
 }
 
-describe("createRpcStatusClient", () => {
-  it("caches the provider catalog per RPC client", async () => {
-    const listProviders = vi.fn(async () => ({ providerIDs: ["provider-a"] }))
-    let current = rpc({ listProviders })
-    const client = createRpcStatusClient(() => current)
-
-    await expect(client.listProviders()).resolves.toEqual(new Set(["provider-a"]))
-    await expect(client.listProviders()).resolves.toEqual(new Set(["provider-a"]))
-    expect(listProviders).toHaveBeenCalledTimes(1)
-
-    const nextList = vi.fn(async () => ({ providerIDs: ["provider-b"] }))
-    current = rpc({ listProviders: nextList })
-    await expect(client.listProviders()).resolves.toEqual(new Set(["provider-b"]))
-    expect(nextList).toHaveBeenCalledTimes(1)
+describe("rpc status client", () => {
+  it("decodes the provider catalog", async () => {
+    const { gateway, setResponse } = createScriptableGateway()
+    setResponse("listProviders", { providerIDs: ["deepseek", "moonshotai"] })
+    const catalog = await createRpcStatusClient(gateway).listProviders()
+    expect([...catalog].sort()).toEqual(["deepseek", "moonshotai"])
   })
 
-  it("throws for malformed catalog output", async () => {
-    const client = createRpcStatusClient(() =>
-      rpc({
-        async listProviders() {
-          return { providerIDs: ["a", 1] }
-        },
-      }),
-    )
-    await expect(client.listProviders()).rejects.toThrow("Malformed listProviders output.")
+  it("maps a malformed or failed catalog response to an empty catalog", async () => {
+    const garbage = createScriptableGateway()
+    garbage.setResponse("listProviders", { nope: true })
+    expect([...(await createRpcStatusClient(garbage.gateway).listProviders())]).toEqual([])
+
+    const rejected = createScriptableGateway()
+    rejected.setRejection("listProviders", new Error("transport down"))
+    expect([...(await createRpcStatusClient(rejected.gateway).listProviders())]).toEqual([])
   })
 
-  it("decodes loaded status and passes the abort signal", async () => {
-    const signal = new AbortController().signal
-    const fetchStatus = vi.fn(async () => ({
+  it("decodes loaded, failed, and unsupported status results", async () => {
+    const { gateway, setResponse } = createScriptableGateway()
+    setResponse("fetchStatus", {
       status: "loaded",
-      pillText: "42% left",
-      detailText: "detail",
-    }))
-    const client = createRpcStatusClient(() => rpc({ fetchStatus }))
-
-    await expect(client.fetchStatus({ providerID: "provider-a" }, { signal })).resolves.toEqual({
+      pillText: "$110.00",
+      detailText: "USD\nTotal balance: $110.00",
+    })
+    const client = createRpcStatusClient(gateway)
+    await expect(client.fetchStatus({ providerID: "deepseek" })).resolves.toMatchObject({
       status: "loaded",
-      pillText: "42% left",
-      detailText: "detail",
+      pillText: "$110.00",
     })
-    expect(fetchStatus).toHaveBeenCalledWith({ providerID: "provider-a" }, { signal })
-  })
 
-  it("maps malformed status output to the fixed generic failure", async () => {
-    const client = createRpcStatusClient(() =>
-      rpc({
-        async fetchStatus() {
-          return { status: "loaded", pillText: "" }
-        },
-      }),
-    )
-    await expect(client.fetchStatus({ providerID: "provider-a" })).resolves.toEqual({
+    setResponse("fetchStatus", {
       status: "failed",
-      error: { message: GENERIC_FAILURE_MESSAGE },
+      error: {
+        message: "DeepSeek rate limit reached. Try again later.",
+        code: "deepseek.rate_limited",
+      },
     })
-  })
-
-  it("maps transport failures to the fixed generic failure", async () => {
-    const client = createRpcStatusClient(() =>
-      rpc({
-        async fetchStatus() {
-          throw new Error("offline")
-        },
-      }),
-    )
-    await expect(client.fetchStatus({ providerID: "provider-a" })).resolves.toEqual({
+    await expect(client.fetchStatus({ providerID: "deepseek" })).resolves.toEqual({
       status: "failed",
-      error: { message: GENERIC_FAILURE_MESSAGE },
+      error: {
+        message: "DeepSeek rate limit reached. Try again later.",
+        code: "deepseek.rate_limited",
+      },
     })
-  })
 
-  it("rethrows cancellation", async () => {
-    const client = createRpcStatusClient(() =>
-      rpc({
-        async fetchStatus() {
-          throw abortError()
-        },
-      }),
-    )
-    await expect(client.fetchStatus({ providerID: "provider-a" })).rejects.toMatchObject({
-      name: "AbortError",
-    })
-  })
-
-  it("passes unsupported through", async () => {
-    const client = createRpcStatusClient(() =>
-      rpc({
-        async fetchStatus() {
-          return { status: "unsupported" }
-        },
-      }),
-    )
-    await expect(client.fetchStatus({ providerID: "missing" })).resolves.toEqual({
+    setResponse("fetchStatus", { status: "unsupported" })
+    await expect(client.fetchStatus({ providerID: "other" })).resolves.toEqual({
       status: "unsupported",
     })
+  })
+
+  it("maps malformed and transport failures to the generic safe failure", async () => {
+    const { gateway, setResponse, setRejection } = createScriptableGateway()
+    const client = createRpcStatusClient(gateway)
+
+    setResponse("fetchStatus", { status: "weird" })
+    await expect(client.fetchStatus({ providerID: "deepseek" })).resolves.toEqual({
+      status: "failed",
+      error: { message: GENERIC_FAILURE_MESSAGE },
+    })
+
+    setRejection("fetchStatus", new Error("transport down"))
+    await expect(client.fetchStatus({ providerID: "deepseek" })).resolves.toEqual({
+      status: "failed",
+      error: { message: GENERIC_FAILURE_MESSAGE },
+    })
+  })
+
+  it("propagates cancellation instead of turning it into a failure", async () => {
+    const { gateway, setRejection } = createScriptableGateway()
+    setRejection("fetchStatus", Object.assign(new Error("Aborted"), { name: "AbortError" }))
+    const controller = new AbortController()
+    await expect(
+      createRpcStatusClient(gateway).fetchStatus(
+        { providerID: "deepseek" },
+        { signal: controller.signal },
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" })
   })
 })

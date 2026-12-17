@@ -22,6 +22,20 @@ module.exports = {
       to: { path: "^src/(server|providers)/" },
     },
     {
+      name: "gui-imports-only-core-and-itself",
+      severity: "error",
+      from: { path: "^src/gui/" },
+      to: {
+        path: "^(src/(server|providers|rpc))|node_modules/(solid-js|@opencode|effect|electron)",
+      },
+    },
+    {
+      name: "gui-has-no-node-modules",
+      severity: "error",
+      from: { path: "^src/gui/" },
+      to: { path: "node_modules/" },
+    },
+    {
       name: "server-does-not-import-gui",
       severity: "error",
       from: { path: "^src/server/" },

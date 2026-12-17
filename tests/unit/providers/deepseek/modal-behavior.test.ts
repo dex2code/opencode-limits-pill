@@ -1,12 +1,9 @@
-import { render, screen } from "@solidjs/testing-library"
-import { type Accessor, createComponent, createSignal } from "solid-js"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import {
   type ErrorDetail,
   type SubscriptionState,
   toErrorDetail,
 } from "../../../../src/core/index.ts"
-import { DetailsDialog } from "../../../../src/gui/dialog.tsx"
 import { createDeepSeekAdapter } from "../../../../src/providers/deepseek/index.ts"
 import {
   balanceResponse,
@@ -15,7 +12,7 @@ import {
   jsonResponse,
   wireEntry,
 } from "../../../helpers/deepseek.ts"
-import { fakeUi, translate } from "../../../helpers/ui.tsx"
+import { renderDetailsCompat } from "../../../helpers/gui-fakes"
 
 const now = 1_799_000_000_000
 
@@ -27,32 +24,21 @@ async function adapterPayload(response: unknown) {
   return adapter.fetchStatus({ signal: new AbortController().signal })
 }
 
-function renderDetails(state: Accessor<SubscriptionState>) {
-  const result = render(() =>
-    createComponent(DetailsDialog, {
-      state,
-      t: translate,
-      ui: fakeUi,
-      onClose: vi.fn(),
-      onClosed: vi.fn(),
-      formatTime: () => "30.12.2026, 12:00",
-    }),
-  )
-  const textBlock = () => result.container.querySelector('[style*="white-space"]')
-  return { ...result, textBlock }
+function renderDetails(state: SubscriptionState | (() => SubscriptionState)) {
+  return renderDetailsCompat(state)
 }
 
 describe("DeepSeek details modal", () => {
   it("shows the loaded breakdown with unchanged title, labels, and no invented plan concepts", async () => {
     const payload = await adapterPayload(balanceResponse([wireEntry()], true))
-    const state: Accessor<SubscriptionState> = () => ({
+    const state: SubscriptionState | (() => SubscriptionState) = () => ({
       kind: "loaded",
       ...payload,
       lastSuccessAt: now,
     })
-    const { textBlock } = renderDetails(state)
+    const { textBlock, dialogTitle } = renderDetails(state)
 
-    expect(screen.getByTestId("dialog")).toHaveAttribute("data-title", "Subscription status")
+    expect(dialogTitle).toBe("Subscription status")
     expect(textBlock()?.textContent).toBe(
       [
         "USD",
@@ -102,17 +88,14 @@ describe("DeepSeek details modal", () => {
         true,
       ),
     )
-    const { textBlock } = renderDetails(() => ({
+    const { textBlock, dialogTitle } = renderDetails(() => ({
       kind: "stale",
       ...payload,
       error: { message: "DeepSeek is temporarily unavailable. Try again later." },
       lastSuccessAt: now,
     }))
 
-    expect(screen.getByTestId("dialog")).toHaveAttribute(
-      "data-title",
-      "Subscription status (stale)",
-    )
+    expect(dialogTitle).toBe("Subscription status (stale)")
     const body = textBlock()?.textContent ?? ""
     expect(body).toContain(payload.detailText)
     expect(body).toContain("DeepSeek is temporarily unavailable. Try again later.")
@@ -133,15 +116,15 @@ describe("DeepSeek details modal", () => {
         true,
       ),
     )
-    const [state, setState] = createSignal<SubscriptionState>({
+    let state: SubscriptionState = {
       kind: "loaded",
       ...first,
       lastSuccessAt: now,
-    })
-    const { textBlock } = renderDetails(state)
+    }
+    const { textBlock } = renderDetails(() => state)
 
     expect(textBlock()?.textContent).toContain("Total balance: $110.00")
-    setState({ kind: "loaded", ...second, lastSuccessAt: now + 1 })
+    state = { kind: "loaded", ...second, lastSuccessAt: now + 1 }
     expect(textBlock()?.textContent).toContain("Total balance: $75.50")
     expect(textBlock()?.textContent).not.toContain("Total balance: $110.00")
   })
@@ -162,15 +145,12 @@ describe("DeepSeek details modal", () => {
     } catch (error) {
       errorDetail = toErrorDetail(error)
     }
-    const { textBlock, container } = renderDetails(() => ({
+    const { textBlock, container, dialogTitle } = renderDetails(() => ({
       kind: "failed",
       error: errorDetail ?? { message: "" },
     }))
 
-    expect(screen.getByTestId("dialog")).toHaveAttribute(
-      "data-title",
-      "Subscription data unavailable",
-    )
+    expect(dialogTitle).toBe("Subscription data unavailable")
     expect(textBlock()?.textContent).toBe("DeepSeek is temporarily unavailable. Try again later.")
     expect(container.textContent).not.toContain(secret)
     expect(container.textContent).not.toContain(rawBody)

@@ -11,7 +11,7 @@ const errors: string[] = []
 const expectedExports: Record<string, string> = {
   ".": "./src/server/index.ts",
   "./rpc": "./src/rpc.ts",
-  "./gui-experimental": "./dist/gui-experimental.cjs",
+  "./gui-experimental": "./dist/gui/plugin.toml",
 }
 
 for (const [key, value] of Object.entries(expectedExports)) {
@@ -20,8 +20,26 @@ for (const [key, value] of Object.entries(expectedExports)) {
   }
 }
 
-if (!existsSync(resolve(root, "dist/gui-experimental.cjs"))) {
-  errors.push("dist/gui-experimental.cjs is missing; run `bun run build` first.")
+// The legacy Electron-era GUI bundle must never ship again (spec FR-002): the host loads a
+// `.cjs` at `./gui-experimental` as `legacy-cjs` and logs a format warning.
+if (existsSync(resolve(root, "dist/gui-experimental.cjs"))) {
+  errors.push(
+    "dist/gui-experimental.cjs must not exist; the Psychoscript plugin folder replaced it.",
+  )
+}
+
+const manifestSource = resolve(root, "src/gui/manifest/plugin.toml")
+if (!existsSync(manifestSource)) {
+  errors.push("src/gui/manifest/plugin.toml is missing; it is the Psychoscript manifest source.")
+} else {
+  const manifest = readFileSync(manifestSource, "utf8")
+  const version = manifest.match(/^version = "([^"]+)"/m)?.[1]
+  const packageJSONVersion = (packageJSON as unknown as { version: string }).version
+  if (version !== packageJSONVersion) {
+    errors.push(
+      `The manifest version (${version ?? "missing"}) must equal the package version (${packageJSONVersion}).`,
+    )
+  }
 }
 
 const raw = execFileSync("npm", ["pack", "--dry-run", "--json"], {
@@ -40,7 +58,10 @@ const builtInProviderPrefixes = [
 for (const required of [
   "src/server/index.ts",
   "src/rpc.ts",
-  "dist/gui-experimental.cjs",
+  "dist/gui/plugin.toml",
+  "dist/gui/gui/init.js",
+  "dist/gui/gui/i18n/en.js",
+  "dist/gui/core/index.js",
   "package.json",
   "src/providers/deepseek/index.ts",
   "src/providers/deepseek/adapter.ts",
@@ -57,6 +78,13 @@ for (const path of paths) {
     errors.push(`The tarball must not include ${path}.`)
   }
   if (path.startsWith(".specify/")) errors.push(`The tarball must not include ${path}.`)
+  if (path === "dist/gui-experimental.cjs" || path.startsWith("dist/gui-experimental.cjs.")) {
+    errors.push(`The tarball must not include the legacy GUI bundle ${path}.`)
+  }
+  if (path.startsWith("src/gui/") && path !== "src/gui/manifest/plugin.toml") {
+    // Window-half sources are checked in for review but only the emitted dist/gui ships.
+    errors.push(`The tarball must not include the window-half source ${path}.`)
+  }
   const builtInProvider =
     path === "src/providers/index.ts" ||
     path === "src/providers/README.md" ||

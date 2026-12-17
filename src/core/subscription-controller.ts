@@ -1,13 +1,13 @@
-import { isAbortError, toErrorDetail } from "./errors.ts"
-import type { ProviderStatusClient } from "./provider-status.ts"
-import { normalizeRefreshIntervalSeconds } from "./settings.ts"
+import { isAbortError, toErrorDetail } from "./errors"
+import type { ProviderStatusClient } from "./provider-status"
+import { normalizeRefreshIntervalSeconds } from "./settings"
 import {
   applyFetchFailure,
   applyFetchSuccess,
   hiddenState,
   retrievingState,
   type SubscriptionState,
-} from "./subscription-state.ts"
+} from "./subscription-state"
 
 /**
  * The identity of one active session/model/provider combination.

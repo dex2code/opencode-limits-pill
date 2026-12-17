@@ -283,19 +283,23 @@ plain-object `data` и конечными JSON-числами `available_balance
 - Отмена никогда не видима пользователю. `Clock`, `Scheduler` и `IntervalReader`
   внедряются; контроллер не владеет таймерами напрямую.
 
-### Настройки
+### Конфигурация
 
-Глобальное хранилище `refreshIntervalSeconds`; страница **Subscription limits**, строка
-**Refresh interval**.
+Интервал обновления — опция плагина `refreshIntervalSeconds` в opencode.json(c)
+пользователя: страницы настроек нет, плагин ничего не хранит сам:
 
-- По умолчанию 180 с; допустимы целые секунды 30–3600 (пробелы обрезаются; дробные,
-  знаки, пустые и вне диапазона отклоняются с inline-ошибкой
-  `Enter a whole number from 30 to 3600.`, сохранённый интервал остаётся активным).
-- Принятые значения применяются немедленно и переживают перезапуски; отсутствующие или
-  недопустимые сохранённые значения нормализуются к 180 с.
-- OpenCode Desktop 2.5.1 сохраняет plugin-scoped `Store.global` после удаления плагина
-  (research D9): переустановка сохраняет интервал; удаление не оставляет пилюли, диалога,
-  таймера или выполняющегося запроса.
+```jsonc
+{ "plugins": [{ "package": "opencode-limits-pill",
+                "options": { "refreshIntervalSeconds": 90 } }] }
+```
+
+- По умолчанию 180 с; допустимы целые секунды 30–3600. Отсутствующие, некорректные и вне
+  диапазона значения тихо нормализуются к 180 с — ошибка нигде не показывается.
+- Значение читается один раз при старте окна; изменение применяется со следующего запуска
+  приложения.
+- Конфигурация принадлежит пользователю и по построению переживает обновления плагина и
+  приложения. Кастомные интервалы, сохранённые релизом 0.5.x в старом host store, не
+  переносятся — задайте опцию заново.
 
 ### Установка, обновление, удаление
 
@@ -306,11 +310,13 @@ opencode2 plugin remove opencode-limits-pill
 ```
 
 Опубликовано на npm как
-[opencode-limits-pill](https://www.npmjs.com/package/opencode-limits-pill); жизненный цикл
-проверен на `0.1.0` 2026-12-14. `add` устанавливает обе части плагина; `update` заменяет
-код, сохраняя настройки и не более одной пилюли и расписания; `remove` не оставляет
-пилюли, диалога или фонового обновления. Платформа: OpenCode Desktop 2.5.1
-(экспериментальный GUI API закреплён через `@opencode/plugin@2.5.1`).
+[opencode-limits-pill](https://www.npmjs.com/package/opencode-limits-pill). `add`
+устанавливает обе части плагина; `update` заменяет код, сохраняя пользовательскую
+конфигурацию (опции opencode.json(c)) и не более одной пилюли и расписания на окно;
+`remove` не оставляет пилюли, диалога или фонового обновления. Платформа: **OpenCode
+Desktop 2.6.0** (GUI-контракт Psychoscript 1.21 через `@opencode/plugin@2.6.0`). OpenCode
+Desktop 2.5.1 этим релизом не поддерживается: оставайтесь на опубликованной линейке 0.5.x
+(закрепите установку).
 
 ## Архитектура
 
@@ -319,12 +325,13 @@ src/core       фреймворк-независимые контракты, а�
 src/rpc.ts     общий типизированный RPC-контракт (StatusRpc)
 src/providers  production-каталог и адаптеры DeepSeek / Z.AI Coding Plan / Moonshot
 src/server     настройка плагина, реестр, сервис статуса, резолвер credential OpenCode, RPC-хост
-src/gui        SolidJS GUI: проекция пилюли, диалог, настройки, RPC-клиент, композиция рантайма
+src/gui        оконная половина Psychoscript (TypeScript, эмитится в dist/gui): проекция пилюли,
+               диалог, RPC-клиент, композиция рантайма
 ```
 
 Экспорты пакета: `.` — серверный плагин `opencode-limits-pill`; `./rpc` — типизированный
-`StatusRpc`; `./gui-experimental` — `dist/gui-experimental.cjs` (однофайловый
-CommonJS-бандл GUI, собираемый Vite).
+`StatusRpc`; `./gui-experimental` — файл манифеста Psychoscript `dist/gui/plugin.toml`
+(папка плагина содержит эмитнутую оконную половину и переиспользуемые модули core).
 
 `bun run depcruise` (`.dependency-cruiser.cjs`) контролирует: циклов нет; `core` не
 импортирует GUI, server, providers, RPC, Solid, OpenCode SDK, Effect, Electron; `gui` не
@@ -394,27 +401,29 @@ bun run fixtures:build # генерирует tests/fixtures/plugin
 
 ## Разработка
 
-Требования: Node.js >= 22.12, Bun 1.4.5, OpenCode Desktop 2.5.1 для ручных проверок.
+Требования: Node.js >= 22.12, Bun 1.4.5, OpenCode Desktop 2.6.0 для ручных проверок.
 
 ```bash
 bun install
-bun run verify                        # typecheck, Biome, dependency-cruiser, Vitest, сборка GUI
+bun run verify                        # typecheck (сервер + оконная половина), Biome,
+                                      # dependency-cruiser, Vitest, эмит Psychoscript
 bun run pack:check                    # экспорты + содержимое npm-тарболла
 bun run fixtures:build                # tests/fixtures/plugin для ручной валидации
 bun run lifecycle:check <specifier>   # add/list/update/remove (нужен opencode2 в PATH)
 ```
 
 Отдельные скрипты: `typecheck`, `lint`, `depcruise`, `test`, `build`. `pack:check`
-требует собранный `dist/gui-experimental.cjs`; `lifecycle:check` принимает спецификатор
-или `OPENCODE_PLUGIN_SPECIFIER`.
+требует эмитнутую папку `dist/gui` (plugin.toml + init.js); `lifecycle:check` принимает
+спецификатор или `OPENCODE_PLUGIN_SPECIFIER`.
 
 Структура тестов: `tests/contract/` (общий контрактный набор адаптеров + покрытие по
-провайдерам); `tests/unit/core|server|providers|gui` и `tests/ui/` (реестр, декодеры,
-настройки, контроллер, каталог, поадаптерная валидация/форматирование/ошибки,
-диалог/фокус, настройки, RPC-клиент); `tests/helpers/` (детерминированные дубли).
-Package guard (`pack:check`) требует серверную точку входа, RPC, GUI-бандл и файлы
-встроенных адаптеров, а отвергает `tests/`, `specs/`, `scripts/`, `.specify/`, фикстуры и
-неожиданные адаптеры в тарболле.
+провайдерам); `tests/unit/core|server|providers` и `tests/unit/gui` (рантайм оконной
+половины: drift-guard литералов, валидация опций, статус-клиент, проекция пилюли,
+контроллер-рантайм, рендер диалога, планировщик); `tests/helpers/`
+(детерминированные дубли, включая fake-библиотеку UI для Psychoscript-рендереров).
+Package guard (`pack:check`) требует серверную точку входа, RPC, эмитнутую папку
+Psychoscript-плагина и файлы встроенных адаптеров, а отвергает legacy GUI-бандл,
+`tests/`, `specs/`, `scripts/`, `.specify/`, фикстуры и неожиданные адаптеры в тарболле.
 
 ### Текущее состояние проверок
 

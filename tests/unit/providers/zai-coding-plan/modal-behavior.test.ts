@@ -1,14 +1,11 @@
-import { render, screen } from "@solidjs/testing-library"
-import { type Accessor, createComponent, createSignal } from "solid-js"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import {
   type ErrorDetail,
   type SubscriptionState,
   toErrorDetail,
 } from "../../../../src/core/index.ts"
-import { DetailsDialog } from "../../../../src/gui/dialog.tsx"
 import { createZaiCodingPlanAdapter } from "../../../../src/providers/zai-coding-plan/index.ts"
-import { fakeUi, translate } from "../../../helpers/ui.tsx"
+import { renderDetailsCompat } from "../../../helpers/gui-fakes"
 import {
   createFakeClock,
   createFakeCredentialSource,
@@ -29,31 +26,20 @@ async function payloadFor(response: unknown) {
   return adapter.fetchStatus({ signal: new AbortController().signal })
 }
 
-function renderDetails(state: Accessor<SubscriptionState>) {
-  const result = render(() =>
-    createComponent(DetailsDialog, {
-      state,
-      t: translate,
-      ui: fakeUi,
-      onClose: vi.fn(),
-      onClosed: vi.fn(),
-      formatTime: () => "30.12.2026, 12:00",
-    }),
-  )
-  const textBlock = () => result.container.querySelector('[style*="white-space"]')
-  return { ...result, textBlock }
+function renderDetails(state: SubscriptionState | (() => SubscriptionState)) {
+  return renderDetailsCompat(state)
 }
 
 describe("Z.AI Coding Plan details modal", () => {
   it("shows the subscription-name title and the exact loaded breakdown", async () => {
     const payload = await payloadFor(liveQuotaResponse())
-    const { textBlock } = renderDetails(() => ({
+    const { textBlock, dialogTitle } = renderDetails(() => ({
       kind: "loaded",
       ...payload,
       lastSuccessAt: now,
     }))
 
-    expect(screen.getByTestId("dialog")).toHaveAttribute("data-title", "GLM Coding Plan Lite")
+    expect(dialogTitle).toBe("GLM Coding Plan Lite")
     expect(textBlock()?.textContent).toBe(
       [
         "5-hour window",
@@ -86,25 +72,25 @@ describe("Z.AI Coding Plan details modal", () => {
   })
 
   it("falls back to the existing generic titles when the payload has no detail title", () => {
-    renderDetails(() => ({
+    const { dialogTitle } = renderDetails(() => ({
       kind: "loaded",
       pillText: "42% left",
       detailText: "detail",
       lastSuccessAt: now,
     }))
-    expect(screen.getByTestId("dialog")).toHaveAttribute("data-title", "Subscription status")
+    expect(dialogTitle).toBe("Subscription status")
   })
 
   it("keeps the subscription title, breakdown, safe error, and update note in the stale modal", async () => {
     const payload = await payloadFor(liveQuotaResponse())
-    const { textBlock } = renderDetails(() => ({
+    const { textBlock, dialogTitle } = renderDetails(() => ({
       kind: "stale",
       ...payload,
       error: { message: "Z.AI is temporarily unavailable. Try again later." },
       lastSuccessAt: now,
     }))
 
-    expect(screen.getByTestId("dialog")).toHaveAttribute("data-title", "GLM Coding Plan Lite")
+    expect(dialogTitle).toBe("GLM Coding Plan Lite")
     const body = textBlock()?.textContent ?? ""
     expect(body).toContain(payload.detailText)
     expect(body).toContain("Z.AI is temporarily unavailable. Try again later.")
@@ -116,15 +102,15 @@ describe("Z.AI Coding Plan details modal", () => {
     const second = await payloadFor(
       quotaEnvelope({ limits: [fiveHourEntry({ percentage: 9, currentValue: 180 })] }),
     )
-    const [state, setState] = createSignal<SubscriptionState>({
+    let state: SubscriptionState = {
       kind: "loaded",
       ...first,
       lastSuccessAt: now,
-    })
-    const { textBlock } = renderDetails(state)
+    }
+    const { textBlock } = renderDetails(() => state)
 
     expect(textBlock()?.textContent).toContain("Used: 98 / 2,000 credits (4%)")
-    setState({ kind: "loaded", ...second, lastSuccessAt: now + 1 })
+    state = { kind: "loaded", ...second, lastSuccessAt: now + 1 }
     expect(textBlock()?.textContent).toContain("Used: 180 / 2,000 credits (9%)")
     expect(textBlock()?.textContent).not.toContain("Used: 98 / 2,000 credits (4%)")
   })
@@ -146,15 +132,12 @@ describe("Z.AI Coding Plan details modal", () => {
     } catch (error) {
       errorDetail = toErrorDetail(error)
     }
-    const { textBlock, container } = renderDetails(() => ({
+    const { textBlock, container, dialogTitle } = renderDetails(() => ({
       kind: "failed",
       error: errorDetail ?? { message: "" },
     }))
 
-    expect(screen.getByTestId("dialog")).toHaveAttribute(
-      "data-title",
-      "Subscription data unavailable",
-    )
+    expect(dialogTitle).toBe("Subscription data unavailable")
     expect(textBlock()?.textContent).toBe("Z.AI is temporarily unavailable. Try again later.")
     expect(container.textContent).not.toContain(secret)
     expect(container.textContent).not.toContain(rawBody)

@@ -7,7 +7,7 @@ import {
   SubscriptionController,
 } from "../../../../src/core/index.ts"
 import { projectPill } from "../../../../src/gui/pill.ts"
-import { deriveActiveTarget } from "../../../../src/gui/setup.ts"
+import { deriveTarget } from "../../../../src/gui/target.ts"
 import {
   DEEPSEEK_FAILURE_CODES,
   DEEPSEEK_FAILURE_MESSAGES,
@@ -134,23 +134,16 @@ describe("DeepSeek pill lifecycle", () => {
     const catalog = await pipeline.client.listProviders()
     expect([...catalog]).toEqual(["deepseek"])
 
-    const target = deriveActiveTarget({
-      session: { key: "session-a" },
-      screen: {
-        composer: {
-          model: () => ({ providerID: "other-provider", modelID: "deepseek-v4" }),
-        },
+    const target = deriveTarget(
+      {
+        session: { id: "session-a" },
+        composer: { providerId: "other-provider", modelId: "deepseek-v4" },
       },
       catalog,
-    })
+    )
 
     expect(target).toBeUndefined()
     expect(pipeline.fetchCalls).toEqual([])
-    expect(
-      projectPill(hiddenState(), {
-        t: (key) => key,
-        onOpen: () => undefined,
-      }),
-    ).toBeUndefined()
+    expect(projectPill(hiddenState())).toBeUndefined()
   })
 })

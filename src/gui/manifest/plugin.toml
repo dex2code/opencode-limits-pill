@@ -1,0 +1,10 @@
+id = "opencode-limits-pill"
+name = "Subscription Limits"
+version = "0.6.0"
+contract = "1.21"
+description = "Provider-aware subscription and balance pill for the session composer."
+entry = "gui/init.js"
+# Server.RpcAsync is privileged since contract 1.20: without this the window half's
+# plugin RPC calls are denied, the catalog bootstrap fails silently, and the pill stays hidden.
+capabilities = ["server-write"]
+license = "MIT"

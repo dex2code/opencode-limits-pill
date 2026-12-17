@@ -1,6 +1,6 @@
-import { type ErrorDetail, GENERIC_FAILURE_MESSAGE } from "./errors.ts"
-import { validateProviderStatusPayload } from "./provider-adapter.ts"
-import type { ProviderCatalog } from "./provider-registry.ts"
+import { type ErrorDetail, GENERIC_FAILURE_MESSAGE } from "./errors"
+import { validateProviderStatusPayload } from "./provider-adapter"
+import type { ProviderCatalog } from "./provider-registry"
 
 /**
  * The normalized result of one status request.

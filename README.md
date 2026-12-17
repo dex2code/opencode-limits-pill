@@ -277,19 +277,22 @@ References: [global balance endpoint](https://platform.moonshot.ai/docs/api/bala
 - Cancellation is never a visible failure. `Clock`, `Scheduler`, and `IntervalReader` are
   injected; the controller owns no timers directly.
 
-### Settings
+### Configuration
 
-Global store `refreshIntervalSeconds`; settings page **Subscription limits** with the row
-**Refresh interval**.
+The refresh interval is the plugin option `refreshIntervalSeconds` in the user's
+opencode.json(c) — there is no settings page, and the plugin persists nothing:
 
-- Default 180 s; accepted values are whole seconds 30–3600 (trimmed; decimals, signs,
-  empty values, and out-of-range numbers are rejected with the inline error
-  `Enter a whole number from 30 to 3600.` while the stored interval stays active).
-- Accepted values apply immediately and persist across restarts; missing or invalid stored
-  values normalize to 180 s.
-- OpenCode Desktop 2.5.1 keeps plugin-scoped `Store.global` after removal (research D9): a
-  reinstall keeps the saved interval; removal leaves no pill, dialog, timer, or in-flight
-  request.
+```jsonc
+{ "plugins": [{ "package": "opencode-limits-pill",
+                "options": { "refreshIntervalSeconds": 90 } }] }
+```
+
+- Default 180 s; accepted values are whole seconds 30–3600. Missing, malformed, or
+  out-of-range values silently normalize to 180 s — no error is shown anywhere.
+- The value is read once when a window starts; a change applies from the next app start.
+- User-owned configuration survives plugin updates and desktop-app upgrades by
+  construction. Interval customizations stored by release 0.5.x in the old host store are
+  not carried over — re-state the option.
 
 ### Install, update, remove
 
@@ -300,11 +303,12 @@ opencode2 plugin remove opencode-limits-pill
 ```
 
 Published on npm as
-[opencode-limits-pill](https://www.npmjs.com/package/opencode-limits-pill); the lifecycle
-was verified against `0.1.0` on 2026-12-14. `add` installs both plugin halves; `update`
-replaces code while keeping saved settings and at most one pill and refresh schedule;
-`remove` leaves no pill, dialog, or background refresh. Supported platform: OpenCode
-Desktop 2.5.1 (experimental GUI API pinned via `@opencode/plugin@2.5.1`).
+[opencode-limits-pill](https://www.npmjs.com/package/opencode-limits-pill). `add` installs
+both plugin halves; `update` replaces code while keeping user configuration
+(opencode.json(c) options) and at most one pill and refresh schedule per window; `remove`
+leaves no pill, dialog, or background refresh. Supported platform: **OpenCode Desktop
+2.6.0** (Psychoscript GUI contract 1.21 via `@opencode/plugin@2.6.0`). OpenCode Desktop 2.5.1
+is not supported by this release: stay on the published 0.5.x line there (pin the install).
 
 ## Architecture
 
@@ -313,11 +317,13 @@ src/core       framework-free contracts, state machine, controller, settings, er
 src/rpc.ts     shared typed RPC contract (StatusRpc)
 src/providers  built-in production catalog and the DeepSeek / Z.AI Coding Plan / Moonshot adapters
 src/server     plugin setup, registry, status service, OpenCode credential resolver, RPC host
-src/gui        SolidJS GUI: pill projection, dialog, settings, RPC client, runtime composition
+src/gui        Psychoscript window half (TypeScript, emitted to dist/gui): pill projection,
+               dialog, RPC client, runtime composition
 ```
 
 Package exports: `.` → server plugin `opencode-limits-pill`; `./rpc` → typed `StatusRpc`;
-`./gui-experimental` → `dist/gui-experimental.cjs` (Vite-built CommonJS GUI bundle).
+`./gui-experimental` → the Psychoscript manifest file `dist/gui/plugin.toml` (the plugin
+folder holds the emitted plain-CommonJS window half and the reused core modules).
 
 `bun run depcruise` (`.dependency-cruiser.cjs`) enforces: no cycles; `core` imports no
 GUI, server, providers, RPC, Solid, OpenCode SDK, Effect, or Electron; `gui` never imports
@@ -387,29 +393,43 @@ Options: `providerID` (exact match), `mode` (`success`, `fail`, `slow`, `fail-on
 
 ## Development
 
-Requirements: Node.js >= 22.12, Bun 1.4.5, OpenCode Desktop 2.5.1 for manual checks.
+Requirements: Node.js >= 22.12, Bun 1.4.5, OpenCode Desktop 2.6.0 for manual checks.
 
 ```bash
 bun install
-bun run verify                        # typecheck, Biome, dependency-cruiser, Vitest, GUI build
+bun run verify                        # typecheck (server + window half), Biome,
+                                      # dependency-cruiser, Vitest, Psychoscript emit
 bun run pack:check                    # exports + npm tarball contents
 bun run fixtures:build                # tests/fixtures/plugin for manual validation
 bun run lifecycle:check <specifier>   # add/list/update/remove (needs opencode2 on PATH)
 ```
 
 Individual scripts: `typecheck`, `lint`, `depcruise`, `test`, `build`. `pack:check`
-requires a built `dist/gui-experimental.cjs`; `lifecycle:check` accepts a specifier or
-`OPENCODE_PLUGIN_SPECIFIER`.
+requires the emitted `dist/gui` folder (`plugin.toml` + the window half) and fails if the
+legacy `dist/gui-experimental.cjs` bundle reappears; `lifecycle:check` accepts a specifier
+or `OPENCODE_PLUGIN_SPECIFIER`.
 
 Test layout: `tests/contract/` (shared adapter contract suite + per-provider coverage);
-`tests/unit/core|server|providers|gui` and `tests/ui/` (registry, decoders, settings,
-controller, catalog, per-adapter validation/formatting/failures, dialog/focus, settings,
-RPC client); `tests/helpers/` (deterministic fakes). The package guard (`pack:check`)
-requires the server entry, RPC, GUI bundle, and built-in adapter files, and rejects
-`tests/`, `specs/`, `scripts/`, `.specify/`, fixtures, and unexpected adapters from the
-tarball.
+`tests/unit/core|server|providers` and `tests/unit/gui` (window-half runtime: ids drift
+guard, options validation, status client, pill projection, controller runtime, dialog
+render, scheduler); `tests/helpers/` (deterministic fakes, including the fake UI library
+for the Psychoscript renderers). The package guard (`pack:check`) requires the server
+entry, RPC, the emitted Psychoscript plugin folder, and built-in adapter files, rejects
+the legacy GUI bundle, `tests/`, `specs/`, `scripts/`, `.specify/`, fixtures, and
+unexpected adapters from the tarball.
 
 ### Verification state
+
+- **007 (OpenCode Desktop 2.6.0 compatibility)**: window half rewritten as a Psychoscript
+  plugin (`dist/gui`: `plugin.toml` contract 1.21 + emitted window half), server half kept
+  on `@opencode/plugin@2.6.0`, refresh interval moved to the opencode.json(c) option
+  `refreshIntervalSeconds`. All automated gates pass (`bun run verify`, `pack:check`,
+  `fixtures:build`); Desktop manual validation completed 2026-12-17 on OpenCode Desktop
+  2.6.1 (auto-updated from 2.6.0; contract 1.21 unchanged) — quickstart success checklist
+  SC-001–SC-006 all pass
+  ([specs/007 quickstart](specs/007-opencode-2.6.0-compat/quickstart.md)). Convergence
+  tasks T035–T037 (fixture runtime repair, README scripts paragraph, contract shim) are
+  implemented and green. Target platform: OpenCode Desktop 2.6.0 only (FR-014).
 
 - All automated gates pass (`verify`, `pack:check`, `fixtures:build`).
 - DeepSeek live validation is a documented manual step

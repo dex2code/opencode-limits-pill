@@ -1,4 +1,4 @@
-import { assertProviderAdapter, type ProviderAdapter } from "./provider-adapter.ts"
+import { assertProviderAdapter, type ProviderAdapter } from "./provider-adapter"
 
 /**
  * The provider IDs the GUI may show a pill for.

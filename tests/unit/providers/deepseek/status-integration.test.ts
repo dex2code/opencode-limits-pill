@@ -1,8 +1,5 @@
-import { render, screen } from "@solidjs/testing-library"
-import { createComponent } from "solid-js"
 import { describe, expect, it, vi } from "vitest"
 import type { ProviderStatusResult, SubscriptionState } from "../../../../src/core/index.ts"
-import { DetailsDialog } from "../../../../src/gui/dialog.tsx"
 import { projectPill } from "../../../../src/gui/pill.ts"
 import {
   DEEPSEEK_FAILURE_CODES,
@@ -21,7 +18,7 @@ import {
   wireEntry,
 } from "../../../helpers/deepseek.ts"
 import { flushMicrotasks } from "../../../helpers/fakes.ts"
-import { fakeUi, translate } from "../../../helpers/ui.tsx"
+import { renderDetailsCompat } from "../../../helpers/gui-fakes"
 
 interface Handlers {
   readonly listProviders: (input: unknown, context: unknown) => Promise<unknown>
@@ -162,26 +159,14 @@ describe("DeepSeek production status integration", () => {
     if (loaded.status !== "loaded") throw new Error("expected loaded")
     expect(loaded.detailText).toContain("Sufficient for API calls: Yes")
 
-    const pill = projectPill(
-      { kind: "loaded", ...loaded, lastSuccessAt: 1 },
-      { t: (key) => key, onOpen: () => undefined },
-    )
+    const pill = projectPill({ kind: "loaded", ...loaded, lastSuccessAt: 1 })
     expect(pill?.label).toBe("$110.00")
-    expect(pill?.run).toBeDefined()
+    expect(pill?.openable).toBe(true)
 
     const state: SubscriptionState = { kind: "loaded", ...loaded, lastSuccessAt: 1 }
-    const { container } = render(() =>
-      createComponent(DetailsDialog, {
-        state: () => state,
-        t: translate,
-        ui: fakeUi,
-        onClose: vi.fn(),
-        onClosed: vi.fn(),
-        formatTime: () => "30.12.2026, 12:00",
-      }),
-    )
-    expect(screen.getByTestId("dialog")).toHaveAttribute("data-title", "Subscription status")
-    expect(container.textContent).not.toContain(secret)
+    const view = renderDetailsCompat(state, () => "30.12.2026, 12:00")
+    expect(view.dialogTitle).toBe("Subscription status")
+    expect(view.container.textContent).not.toContain(secret)
 
     harness.setHandler(async () => jsonResponse(balanceResponse([wireEntry()], false)))
     const insufficient = await fetchResult(harness)
@@ -272,19 +257,10 @@ describe("DeepSeek production status integration", () => {
         code: DEEPSEEK_FAILURE_CODES.unavailable,
       },
     }
-    const { container } = render(() =>
-      createComponent(DetailsDialog, {
-        state: () => failedState,
-        t: translate,
-        ui: fakeUi,
-        onClose: vi.fn(),
-        onClosed: vi.fn(),
-        formatTime: () => "30.12.2026, 12:00",
-      }),
-    )
-    expect(container.textContent).toContain(DEEPSEEK_FAILURE_MESSAGES.unavailable)
-    expect(container.textContent).not.toContain(secret)
-    expect(container.textContent).not.toContain(rawMarker)
+    const view = renderDetailsCompat(failedState, () => "30.12.2026, 12:00")
+    expect(view.container.textContent).toContain(DEEPSEEK_FAILURE_MESSAGES.unavailable)
+    expect(view.container.textContent).not.toContain(secret)
+    expect(view.container.textContent).not.toContain(rawMarker)
     for (const spy of consoleSpies) expect(spy).not.toHaveBeenCalled()
   })
 

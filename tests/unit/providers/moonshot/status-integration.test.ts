@@ -1,8 +1,5 @@
-import { render, screen } from "@solidjs/testing-library"
-import { createComponent } from "solid-js"
 import { describe, expect, it, vi } from "vitest"
 import type { ProviderStatusResult, SubscriptionState } from "../../../../src/core/index.ts"
-import { DetailsDialog } from "../../../../src/gui/dialog.tsx"
 import { createProductionAdapters } from "../../../../src/providers/index.ts"
 import {
   MOONSHOT_AI_CN,
@@ -11,6 +8,7 @@ import {
 } from "../../../../src/providers/moonshot/index.ts"
 import { resolveOpenCodeApiKey } from "../../../../src/server/credentials.ts"
 import { createServerPlugin } from "../../../../src/server/plugin.ts"
+import { renderDetailsCompat } from "../../../helpers/gui-fakes"
 import {
   balanceResponse,
   createRecordingTransport,
@@ -18,7 +16,6 @@ import {
   jsonResponse,
   type MoonshotTransportHandler,
 } from "../../../helpers/moonshot.ts"
-import { fakeUi, translate } from "../../../helpers/ui.tsx"
 
 interface Handlers {
   readonly listProviders: (input: unknown, context: unknown) => Promise<unknown>
@@ -194,19 +191,10 @@ describe("Moonshot production status integration", () => {
     expect(chinaLoaded.detailText).not.toContain("USD")
 
     const state: SubscriptionState = { kind: "loaded", ...chinaLoaded, lastSuccessAt: 1 }
-    const { container } = render(() =>
-      createComponent(DetailsDialog, {
-        state: () => state,
-        t: translate,
-        ui: fakeUi,
-        onClose: vi.fn(),
-        onClosed: vi.fn(),
-        formatTime: () => "30.12.2026, 12:00",
-      }),
-    )
-    expect(screen.getByTestId("dialog")).toHaveAttribute("data-title", "Subscription status")
-    expect(container.textContent).toContain("CNY")
-    expect(container.textContent).not.toContain(secret)
+    const view = renderDetailsCompat(state, () => "30.12.2026, 12:00")
+    expect(view.dialogTitle).toBe("Subscription status")
+    expect(view.container.textContent).toContain("CNY")
+    expect(view.container.textContent).not.toContain(secret)
 
     harness.setHandler(MOONSHOT_AI_CN, async () =>
       jsonResponse(balanceResponse({ available_balance: 0 })),

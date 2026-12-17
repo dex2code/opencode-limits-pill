@@ -4,19 +4,19 @@ export {
   isAbortError,
   ProviderAdapterError,
   toErrorDetail,
-} from "./errors.ts"
+} from "./errors"
 export {
   assertProviderAdapter,
   type FetchStatusInput,
   type ProviderAdapter,
   type ProviderStatusPayload,
   validateProviderStatusPayload,
-} from "./provider-adapter.ts"
+} from "./provider-adapter"
 export {
   DuplicateProviderAdapterError,
   type ProviderCatalog,
   ProviderRegistry,
-} from "./provider-registry.ts"
+} from "./provider-registry"
 export {
   decodeListProvidersOutput,
   decodeProviderStatusResult,
@@ -24,7 +24,7 @@ export {
   type ListProvidersOutput,
   type ProviderStatusClient,
   type ProviderStatusResult,
-} from "./provider-status.ts"
+} from "./provider-status"
 export {
   DEFAULT_REFRESH_INTERVAL_SECONDS,
   isValidRefreshInterval,
@@ -35,7 +35,7 @@ export {
   parseRefreshInterval,
   type RefreshIntervalValidation,
   type RefreshSettings,
-} from "./settings.ts"
+} from "./settings"
 export {
   type ActiveTarget,
   type Clock,
@@ -44,7 +44,7 @@ export {
   SubscriptionController,
   type SubscriptionControllerOptions,
   targetsEqual,
-} from "./subscription-controller.ts"
+} from "./subscription-controller"
 export {
   applyFetchFailure,
   applyFetchSuccess,
@@ -53,4 +53,4 @@ export {
   type OpenableSubscriptionState,
   retrievingState,
   type SubscriptionState,
-} from "./subscription-state.ts"
+} from "./subscription-state"

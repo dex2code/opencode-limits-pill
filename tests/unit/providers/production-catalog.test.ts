@@ -94,6 +94,17 @@ describe("production catalog guard", () => {
     const packageJSON = JSON.parse(readFileSync(`${packageRoot}/package.json`, "utf8")) as {
       files: string[]
     }
-    expect(packageJSON.files).toEqual(["src", "dist", "README.md", "LICENSE"])
+    // No "README.md" entry: npm always ships the root README, and the unanchored
+    // pattern also pulls nested README.md files into the tarball (including
+    // src/gui/README.md, which pack:check forbids).
+    expect(packageJSON.files).toEqual([
+      "src/server",
+      "src/core",
+      "src/providers",
+      "src/rpc.ts",
+      "src/gui/manifest",
+      "dist",
+      "LICENSE",
+    ])
   })
 })

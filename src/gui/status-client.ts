@@ -3,55 +3,39 @@ import {
   decodeProviderStatusResult,
   genericFailureResult,
   isAbortError,
+  type ProviderCatalog,
   type ProviderStatusClient,
-} from "../core/index.ts"
+  type ProviderStatusResult,
+} from "../core/index"
+import { FETCH_STATUS_METHOD, LIST_PROVIDERS_METHOD } from "./ids"
+import type { StatusGateway } from "./ports"
 
 /**
- * The narrow RPC surface this client needs. It matches `ctx.client.rpc(StatusRpc)`.
- */
-export interface StatusRpcClient {
-  /** Calls the `listProviders` RPC. */
-  listProviders(input: unknown, options?: { readonly signal?: AbortSignal }): Promise<unknown>
-  /** Calls the `fetchStatus` RPC. */
-  fetchStatus(
-    input: { readonly providerID: string },
-    options?: { readonly signal?: AbortSignal },
-  ): Promise<unknown>
-}
-
-/**
- * Creates the GUI's RPC-backed status client.
+ * Creates the RPC-backed `ProviderStatusClient` for the window half.
  *
- * The provider catalog is cached per RPC client, so a server restart invalidates it naturally.
- * Malformed output and transport failures become the fixed generic failure result. Aborts
- * reject so the controller can discard them.
+ * Every response is decoded with the canonical core decoders; anything undecodable maps to
+ * the generic safe failure, and no raw transport detail ever escapes (spec FR-008/FR-010,
+ * contracts/status-rpc.md). A catalog failure yields an empty catalog — the pill stays
+ * hidden and issues zero provider requests.
  */
-export function createRpcStatusClient(getRpc: () => StatusRpcClient): ProviderStatusClient {
-  let cachedRpc: StatusRpcClient | undefined
-  let cachedCatalog: ReadonlySet<string> | undefined
-
+export function createRpcStatusClient(gateway: StatusGateway): ProviderStatusClient {
   return {
-    async listProviders(options) {
-      const rpc = getRpc()
-      if (cachedRpc === rpc && cachedCatalog !== undefined) return cachedCatalog
-
-      const signal = options?.signal
-      const raw = await rpc.listProviders({}, signal === undefined ? undefined : { signal })
-      const decoded = decodeListProvidersOutput(raw)
-      if (decoded === undefined) throw new Error("Malformed listProviders output.")
-
-      cachedRpc = rpc
-      cachedCatalog = new Set(decoded.providerIDs)
-      return cachedCatalog
-    },
-
-    async fetchStatus(input, options) {
-      const signal = options?.signal
+    async listProviders(): Promise<ProviderCatalog> {
       try {
-        const raw = await getRpc().fetchStatus(input, signal === undefined ? undefined : { signal })
-        return decodeProviderStatusResult(raw) ?? genericFailureResult()
+        const decoded = decodeListProvidersOutput(await gateway.call(LIST_PROVIDERS_METHOD, {}))
+        return new Set(decoded === undefined ? [] : decoded.providerIDs)
+      } catch {
+        return new Set()
+      }
+    },
+    async fetchStatus(input, options): Promise<ProviderStatusResult> {
+      try {
+        const decoded = decodeProviderStatusResult(
+          await gateway.call(FETCH_STATUS_METHOD, { providerID: input.providerID }),
+        )
+        return decoded === undefined ? genericFailureResult() : decoded
       } catch (error) {
-        if (signal?.aborted === true || isAbortError(error)) throw error
+        if (options?.signal?.aborted === true || isAbortError(error)) throw error
         return genericFailureResult()
       }
     },

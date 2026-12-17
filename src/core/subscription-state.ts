@@ -1,5 +1,5 @@
-import type { ErrorDetail } from "./errors.ts"
-import type { ProviderStatusPayload } from "./provider-adapter.ts"
+import type { ErrorDetail } from "./errors"
+import type { ProviderStatusPayload } from "./provider-adapter"
 
 /**
  * The complete pill state machine.

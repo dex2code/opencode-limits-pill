@@ -1,56 +1,53 @@
-import type { ComposerPillView } from "@opencode/plugin/gui"
-import type { SubscriptionState } from "../core/index.ts"
+import type { SubscriptionState } from "../core/index"
+import { i18n } from "./i18n/en"
+
+/** The app icon shown while retrieving and for loaded states. */
+const PILL_ICON_STATUS = "status"
+/** The app icon shown for the failed state. */
+const PILL_ICON_FAILED = "circle-x"
+/** The app icon shown for the stale state. */
+const PILL_ICON_STALE = "circle-exclamation"
 
 /**
- * Copy and activation needed to project one subscription state.
+ * The pill view projected from one subscription state (data-model.md §5).
+ *
+ * `openable` is true exactly when activating the pill may open the details dialog —
+ * loaded, failed, and stale; a retrieving pill does nothing on activation.
  */
-export interface PillProjectionOptions {
-  /** Translates one copy key. */
-  readonly t: (key: string) => string
-  /** Opens the details dialog for an openable state. */
-  readonly onOpen: () => void
+export interface PillView {
+  readonly label: string
+  readonly icon: string
+  readonly tone?: "success" | "warning" | "danger" | "accent"
+  readonly openable: boolean
 }
 
 /**
- * Maps a subscription state to the host's composer pill view.
+ * Projects a subscription state onto the composer pill.
  *
- * `retrieving` intentionally has no `run`: activation does nothing in that state.
+ * A hidden state shows no pill at all. Labels are one-line safe strings from the adapter
+ * or the fixed English fallbacks (spec FR-003).
  */
-export function projectPill(
-  state: SubscriptionState,
-  options: PillProjectionOptions,
-): ComposerPillView | undefined {
+export function projectPill(state: SubscriptionState): PillView | undefined {
   switch (state.kind) {
     case "hidden":
       return undefined
     case "retrieving":
-      return {
-        label: options.t("pill.retrieving"),
-        icon: "status",
-        title: options.t("pill.retrieving.title"),
-      }
+      return { label: i18n.pill.retrieving, icon: PILL_ICON_STATUS, openable: false }
     case "loaded":
-      return {
-        label: state.pillText,
-        icon: "status",
-        title: options.t("pill.loaded.title"),
-        run: options.onOpen,
-      }
+      return { label: state.pillText, icon: PILL_ICON_STATUS, openable: true }
     case "failed":
       return {
-        label: options.t("pill.failed"),
-        icon: "circle-x",
+        label: i18n.pill.failed,
+        icon: PILL_ICON_FAILED,
         tone: "danger",
-        title: options.t("pill.failed.title"),
-        run: options.onOpen,
+        openable: true,
       }
     case "stale":
       return {
         label: state.pillText,
-        icon: "circle-exclamation",
+        icon: PILL_ICON_STALE,
         tone: "warning",
-        title: options.t("pill.stale.title"),
-        run: options.onOpen,
+        openable: true,
       }
   }
 }
