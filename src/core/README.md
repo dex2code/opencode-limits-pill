@@ -19,6 +19,30 @@ effects arrive through narrow injected ports.
   when non-empty); every other value becomes the generic fallback so stack traces,
   credentials, and raw responses never reach the UI.
 - `isAbortError(error)` — detects an error named `AbortError`.
+- `createAbortError()` — builds an error shaped like a cancellation, matching
+  `isAbortError`; the shared abort error for the credential chain and retrieval guard.
+
+### `decode.ts`
+
+Shared helpers for decoding untrusted provider payloads:
+
+- `UnknownRecord` — a plain (non-array) object of unknown shape.
+- `isPlainRecord(value)` — the top-level shape guard accepted for every provider response.
+
+### `retrieval-guard.ts`
+
+`withRetrievalGuard(callerSignal, retrieve, { timeoutMs, mapUnavailableFailure })` bounds one
+provider retrieval — credential resolution included — by a hard timeout even if the injected
+transport ignores abort:
+
+- Caller cancellation rejects with an abort error and stays invisible to the state machine.
+- A timeout, or an abort-shaped rejection from a transport that ignores abort, rejects with
+  the safe unavailable failure built by `mapUnavailableFailure`.
+- When the guard wins the race, the losing retrieval rejection is swallowed so it never
+  becomes an unhandled rejection.
+
+All three built-in adapters bound their retrievals through this one helper; the per-provider
+timeout constants and unavailable-failure factories stay in each provider module.
 
 ### `provider-adapter.ts`
 
@@ -115,8 +139,8 @@ type SubscriptionState =
 transitions:
 
 - Injected ports: `ProviderStatusClient`, `Clock`, `Scheduler`, `IntervalReader`, optional
-  `onStateChange`. `ActiveTarget` is `{ sessionKey, providerID, modelID, variant? }`;
-  `targetsEqual` compares all fields.
+  `onStateChange` and `onInFlightChange`. `ActiveTarget` is
+  `{ sessionKey, providerID, modelID, variant? }`; `targetsEqual` compares all fields.
 - `start()` performs an immediate retrieval (state `retrieving`) and schedules refreshes.
   It is idempotent and does nothing after disposal.
 - `reschedule()` cancels the pending timer and schedules the next refresh using the latest
@@ -132,5 +156,5 @@ transitions:
 - `dispose()` aborts the in-flight request, cancels the timer, and permanently discards
   later results.
 
-`src/gui/setup.ts` provides the real `Clock`, `Scheduler` (`setTimeout`/`clearTimeout`), and
-settings-backed `IntervalReader`.
+`src/gui/init.ts` provides the real `Clock` and `Scheduler` (`src/gui/scheduler.ts`) and the
+options-backed interval (`configuredIntervalSeconds` in `src/gui/ports.ts`).

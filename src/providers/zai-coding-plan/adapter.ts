@@ -1,12 +1,14 @@
 import {
+  createAbortError,
   type FetchStatusInput,
   isAbortError,
   type ProviderAdapter,
   type ProviderStatusPayload,
+  withRetrievalGuard,
 } from "../../core/index.ts"
 import { fetchZaiCodingPlanUsage } from "./client.ts"
 import { ZAI_CODING_PLAN_PROVIDER_ID, ZAI_CODING_PLAN_USAGE_TIMEOUT_MS } from "./constants.ts"
-import { createAbortError, createZaiCodingPlanFailure } from "./errors.ts"
+import { createZaiCodingPlanFailure } from "./errors.ts"
 import {
   formatZaiCodingPlanDetails,
   formatZaiCodingPlanPill,
@@ -41,7 +43,10 @@ export class ZaiCodingPlanUsageAdapter implements ProviderAdapter {
    * @throws A safe `ProviderAdapterError` on expected failures, or an abort error when cancelled.
    */
   async fetchStatus(input: FetchStatusInput): Promise<ProviderStatusPayload> {
-    return this.#withRetrievalGuard(input.signal, (signal) => this.#retrieve(signal))
+    return withRetrievalGuard(input.signal, (signal) => this.#retrieve(signal), {
+      timeoutMs: ZAI_CODING_PLAN_USAGE_TIMEOUT_MS,
+      mapUnavailableFailure: () => createZaiCodingPlanFailure("unavailable"),
+    })
   }
 
   async #retrieve(signal: AbortSignal): Promise<ProviderStatusPayload> {
@@ -71,54 +76,6 @@ export class ZaiCodingPlanUsageAdapter implements ProviderAdapter {
       pillText: formatZaiCodingPlanPill(usage),
       detailText: formatZaiCodingPlanDetails(usage, nowMs),
       detailTitle: formatZaiCodingPlanTitle(usage.tier),
-    }
-  }
-
-  async #withRetrievalGuard<T>(
-    callerSignal: AbortSignal,
-    retrieve: (signal: AbortSignal) => Promise<T>,
-  ): Promise<T> {
-    if (callerSignal.aborted) throw createAbortError()
-
-    const controller = new AbortController()
-    let callerAborted = false
-    let timedOut = false
-    let rejectGuard: ((error: unknown) => void) | undefined
-
-    const guard = new Promise<never>((_resolve, reject) => {
-      rejectGuard = reject
-    })
-
-    const onCallerAbort = () => {
-      callerAborted = true
-      controller.abort()
-      rejectGuard?.(createAbortError())
-    }
-
-    const timer = setTimeout(() => {
-      timedOut = true
-      controller.abort()
-      rejectGuard?.(createZaiCodingPlanFailure("unavailable"))
-    }, ZAI_CODING_PLAN_USAGE_TIMEOUT_MS)
-
-    callerSignal.addEventListener("abort", onCallerAbort, { once: true })
-
-    const retrieval = retrieve(controller.signal)
-    // If the guard wins the race, a late transport/lookup rejection must not become unhandled.
-    void retrieval.catch(() => undefined)
-
-    try {
-      const result = await Promise.race([retrieval, guard])
-      if (callerAborted || callerSignal.aborted) throw createAbortError()
-      return result
-    } catch (error) {
-      if (callerAborted || callerSignal.aborted) throw createAbortError()
-      if (timedOut) throw createZaiCodingPlanFailure("unavailable")
-      if (isAbortError(error)) throw createZaiCodingPlanFailure("unavailable")
-      throw error
-    } finally {
-      clearTimeout(timer)
-      callerSignal.removeEventListener("abort", onCallerAbort)
     }
   }
 }

@@ -1,4 +1,4 @@
-import { isAbortError } from "../../core/index.ts"
+import { createAbortError, isAbortError } from "../../core/index.ts"
 import { decodeMoonshotBalance, type MoonshotBalance } from "./balance.ts"
 import {
   MOONSHOT_ACCEPT_HEADER,
@@ -8,7 +8,7 @@ import {
   MOONSHOT_BALANCE_METHOD,
   MOONSHOT_HTTP_STATUS,
 } from "./constants.ts"
-import { createAbortError, createMoonshotFailure } from "./errors.ts"
+import { createMoonshotFailure } from "./errors.ts"
 import type { MoonshotFetch, MoonshotPlatform } from "./ports.ts"
 
 /**

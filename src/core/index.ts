@@ -1,4 +1,6 @@
+export { isPlainRecord, type UnknownRecord } from "./decode"
 export {
+  createAbortError,
   type ErrorDetail,
   GENERIC_FAILURE_MESSAGE,
   isAbortError,
@@ -25,6 +27,10 @@ export {
   type ProviderStatusClient,
   type ProviderStatusResult,
 } from "./provider-status"
+export {
+  type RetrievalGuardOptions,
+  withRetrievalGuard,
+} from "./retrieval-guard"
 export {
   DEFAULT_REFRESH_INTERVAL_SECONDS,
   isValidRefreshInterval,

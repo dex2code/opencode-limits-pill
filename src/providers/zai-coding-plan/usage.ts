@@ -1,3 +1,4 @@
+import { isPlainRecord, type UnknownRecord } from "../../core/index.ts"
 import {
   ZAI_ENTRY_FIELDS,
   ZAI_ENTRY_TYPE_CREDIT_LIMIT,
@@ -45,12 +46,6 @@ export interface ZaiCodingPlanUsage {
 export type ZaiCodingPlanDecodeResult =
   | { readonly kind: "usage"; readonly usage: ZaiCodingPlanUsage }
   | { readonly kind: "failure"; readonly failure: ZaiCodingPlanFailureKind }
-
-type UnknownRecord = Record<string, unknown>
-
-function isPlainRecord(value: unknown): value is UnknownRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
 
 function isNonNegativeFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0

@@ -1,16 +1,10 @@
 import type { Plugin } from "@opencode/plugin"
-import { isAbortError } from "../core/index.ts"
+import { createAbortError, isAbortError } from "../core/index.ts"
 
 /**
  * The narrow part of the plugin setup context used to resolve provider credentials.
  */
 export type OpenCodeCredentialContext = Pick<Plugin.Context, "provider" | "integration">
-
-function createAbortError(): Error {
-  const error = new Error("Aborted")
-  error.name = "AbortError"
-  return error
-}
 
 function throwIfAborted(signal: AbortSignal): void {
   if (signal.aborted) throw createAbortError()

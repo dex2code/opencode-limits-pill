@@ -1,4 +1,4 @@
-import { isAbortError } from "../../core/index.ts"
+import { createAbortError, isAbortError } from "../../core/index.ts"
 import {
   ZAI_ACCEPT_LANGUAGE_HEADER,
   ZAI_ACCEPT_LANGUAGE_VALUE,
@@ -9,7 +9,7 @@ import {
   ZAI_CONTENT_TYPE_VALUE,
   ZAI_HTTP_STATUS,
 } from "./constants.ts"
-import { createAbortError, createZaiCodingPlanFailure } from "./errors.ts"
+import { createZaiCodingPlanFailure } from "./errors.ts"
 import type { ZaiCodingPlanFetch } from "./ports.ts"
 import {
   decodeZaiCodingPlanUsage,

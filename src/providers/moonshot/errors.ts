@@ -21,12 +21,3 @@ export function createMoonshotFailure(
     code: `${platform.providerID}.${MOONSHOT_FAILURE_CODE_SUFFIXES[kind]}`,
   })
 }
-
-/**
- * Creates an error shaped like a cancellation.
- */
-export function createAbortError(): Error {
-  const error = new Error("Aborted")
-  error.name = "AbortError"
-  return error
-}

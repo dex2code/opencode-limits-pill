@@ -1,12 +1,14 @@
 import {
+  createAbortError,
   type FetchStatusInput,
   isAbortError,
   type ProviderAdapter,
   type ProviderStatusPayload,
+  withRetrievalGuard,
 } from "../../core/index.ts"
 import { fetchDeepSeekBalance } from "./client.ts"
 import { DEEPSEEK_BALANCE_TIMEOUT_MS, DEEPSEEK_PROVIDER_ID } from "./constants.ts"
-import { createAbortError, createDeepSeekFailure } from "./errors.ts"
+import { createDeepSeekFailure } from "./errors.ts"
 import { formatDeepSeekDetails, formatDeepSeekPill } from "./format.ts"
 import type { DeepSeekAdapterDependencies } from "./ports.ts"
 
@@ -37,7 +39,10 @@ export class DeepSeekBalanceAdapter implements ProviderAdapter {
    * @throws A safe `ProviderAdapterError` on expected failures, or an abort error when cancelled.
    */
   async fetchStatus(input: FetchStatusInput): Promise<ProviderStatusPayload> {
-    return this.#withRetrievalGuard(input.signal, (signal) => this.#retrieve(signal))
+    return withRetrievalGuard(input.signal, (signal) => this.#retrieve(signal), {
+      timeoutMs: DEEPSEEK_BALANCE_TIMEOUT_MS,
+      mapUnavailableFailure: () => createDeepSeekFailure("unavailable"),
+    })
   }
 
   async #retrieve(signal: AbortSignal): Promise<ProviderStatusPayload> {
@@ -65,54 +70,6 @@ export class DeepSeekBalanceAdapter implements ProviderAdapter {
     return {
       pillText: formatDeepSeekPill(balance),
       detailText: formatDeepSeekDetails(balance),
-    }
-  }
-
-  async #withRetrievalGuard<T>(
-    callerSignal: AbortSignal,
-    retrieve: (signal: AbortSignal) => Promise<T>,
-  ): Promise<T> {
-    if (callerSignal.aborted) throw createAbortError()
-
-    const controller = new AbortController()
-    let callerAborted = false
-    let timedOut = false
-    let rejectGuard: ((error: unknown) => void) | undefined
-
-    const guard = new Promise<never>((_resolve, reject) => {
-      rejectGuard = reject
-    })
-
-    const onCallerAbort = () => {
-      callerAborted = true
-      controller.abort()
-      rejectGuard?.(createAbortError())
-    }
-
-    const timer = setTimeout(() => {
-      timedOut = true
-      controller.abort()
-      rejectGuard?.(createDeepSeekFailure("unavailable"))
-    }, DEEPSEEK_BALANCE_TIMEOUT_MS)
-
-    callerSignal.addEventListener("abort", onCallerAbort, { once: true })
-
-    const retrieval = retrieve(controller.signal)
-    // If the guard wins the race, a late transport/lookup rejection must not become unhandled.
-    void retrieval.catch(() => undefined)
-
-    try {
-      const result = await Promise.race([retrieval, guard])
-      if (callerAborted || callerSignal.aborted) throw createAbortError()
-      return result
-    } catch (error) {
-      if (callerAborted || callerSignal.aborted) throw createAbortError()
-      if (timedOut) throw createDeepSeekFailure("unavailable")
-      if (isAbortError(error)) throw createDeepSeekFailure("unavailable")
-      throw error
-    } finally {
-      clearTimeout(timer)
-      callerSignal.removeEventListener("abort", onCallerAbort)
     }
   }
 }

@@ -1,4 +1,4 @@
-import { isAbortError } from "../../core/index.ts"
+import { createAbortError, isAbortError } from "../../core/index.ts"
 import { type DeepSeekBalance, decodeDeepSeekBalance } from "./balance.ts"
 import {
   DEEPSEEK_ACCEPT_HEADER,
@@ -9,7 +9,7 @@ import {
   DEEPSEEK_BALANCE_URL,
   DEEPSEEK_HTTP_STATUS,
 } from "./constants.ts"
-import { createAbortError, createDeepSeekFailure } from "./errors.ts"
+import { createDeepSeekFailure } from "./errors.ts"
 import type { DeepSeekFetch } from "./ports.ts"
 
 /**

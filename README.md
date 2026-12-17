@@ -420,6 +420,19 @@ unexpected adapters from the tarball.
 
 ### Verification state
 
+- **008 (codebase review and hardening)**: behavior-preserving full-codebase review recorded
+  in a dispositioned findings register
+  ([specs/008 findings](specs/008-codebase-review-hardening/findings.md)) — 100% of modules
+  verdict-ed; eight findings, all fixed or justified. Fixes: the single Biome warning
+  eliminated in code (host contract default aligned to `[]`), unused `effect` devDependency
+  removed, shared `createAbortError`/`isPlainRecord`/retrieval guard extracted into core
+  (`decode.ts`, `retrieval-guard.ts`), one status client in the window composition root.
+  Failure-matrix verification found zero coverage gaps and zero reliability defects.
+  Optimization: Vitest isolation disabled (test phase 852 → ~330 ms, three green reruns;
+  whole verify 3.02 → 2.47 s); package-size and incremental-typecheck candidates evaluated
+  and rejected with recorded reasons. All gates pass in one run with zero warnings
+  (FR-005: suppressions forbidden); no documented behavior changed.
+
 - **007 (OpenCode Desktop 2.6.0 compatibility)**: window half rewritten as a Psychoscript
   plugin (`dist/gui`: `plugin.toml` contract 1.21 + emitted window half), server half kept
   on `@opencode/plugin@2.6.0`, refresh interval moved to the opencode.json(c) option

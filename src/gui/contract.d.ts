@@ -289,7 +289,7 @@ interface WindowContext {
   /** Read-only user-configured options from `opencode.json` (since contract 1.20). */
   readonly options: Readonly<Record<string, unknown>>
   /** A signal this plugin fires itself. */
-  CreateSignal<T extends unknown[] = any[]>(): ScriptSignal<T>
+  CreateSignal<T extends unknown[] = []>(): ScriptSignal<T>
   readonly services: WindowServices
   GetService(name: "Sessions"): HostSessionsService
   GetService(name: "Composer"): HostComposerService

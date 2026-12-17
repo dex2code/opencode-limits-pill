@@ -1,3 +1,4 @@
+import { isPlainRecord, type UnknownRecord } from "../../core/index.ts"
 import { MOONSHOT_RESPONSE_FIELDS } from "./constants.ts"
 
 /**
@@ -10,12 +11,6 @@ export interface MoonshotBalance {
   readonly voucherBalance: number
   /** Paid balance as reported; may be negative (owed money). */
   readonly cashBalance: number
-}
-
-type UnknownRecord = Record<string, unknown>
-
-function isPlainRecord(value: unknown): value is UnknownRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function readFiniteNumber(record: UnknownRecord, field: string): number | undefined {

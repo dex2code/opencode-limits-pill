@@ -1,12 +1,14 @@
 import {
+  createAbortError,
   type FetchStatusInput,
   isAbortError,
   type ProviderAdapter,
   type ProviderStatusPayload,
+  withRetrievalGuard,
 } from "../../core/index.ts"
 import { fetchMoonshotBalance } from "./client.ts"
 import { MOONSHOT_BALANCE_TIMEOUT_MS } from "./constants.ts"
-import { createAbortError, createMoonshotFailure } from "./errors.ts"
+import { createMoonshotFailure } from "./errors.ts"
 import { formatMoonshotDetails, formatMoonshotPill } from "./format.ts"
 import type { MoonshotAdapterDependencies } from "./ports.ts"
 
@@ -45,7 +47,10 @@ export class MoonshotBalanceAdapter implements ProviderAdapter {
    * @throws A safe `ProviderAdapterError` on expected failures, or an abort error when cancelled.
    */
   async fetchStatus(input: FetchStatusInput): Promise<ProviderStatusPayload> {
-    return this.#withRetrievalGuard(input.signal, (signal) => this.#retrieve(signal))
+    return withRetrievalGuard(input.signal, (signal) => this.#retrieve(signal), {
+      timeoutMs: MOONSHOT_BALANCE_TIMEOUT_MS,
+      mapUnavailableFailure: () => createMoonshotFailure(this.#platform, "unavailable"),
+    })
   }
 
   async #retrieve(signal: AbortSignal): Promise<ProviderStatusPayload> {
@@ -74,54 +79,6 @@ export class MoonshotBalanceAdapter implements ProviderAdapter {
     return {
       pillText: formatMoonshotPill(balance, this.#platform),
       detailText: formatMoonshotDetails(balance, this.#platform),
-    }
-  }
-
-  async #withRetrievalGuard<T>(
-    callerSignal: AbortSignal,
-    retrieve: (signal: AbortSignal) => Promise<T>,
-  ): Promise<T> {
-    if (callerSignal.aborted) throw createAbortError()
-
-    const controller = new AbortController()
-    let callerAborted = false
-    let timedOut = false
-    let rejectGuard: ((error: unknown) => void) | undefined
-
-    const guard = new Promise<never>((_resolve, reject) => {
-      rejectGuard = reject
-    })
-
-    const onCallerAbort = () => {
-      callerAborted = true
-      controller.abort()
-      rejectGuard?.(createAbortError())
-    }
-
-    const timer = setTimeout(() => {
-      timedOut = true
-      controller.abort()
-      rejectGuard?.(createMoonshotFailure(this.#platform, "unavailable"))
-    }, MOONSHOT_BALANCE_TIMEOUT_MS)
-
-    callerSignal.addEventListener("abort", onCallerAbort, { once: true })
-
-    const retrieval = retrieve(controller.signal)
-    // If the guard wins the race, a late transport/lookup rejection must not become unhandled.
-    void retrieval.catch(() => undefined)
-
-    try {
-      const result = await Promise.race([retrieval, guard])
-      if (callerAborted || callerSignal.aborted) throw createAbortError()
-      return result
-    } catch (error) {
-      if (callerAborted || callerSignal.aborted) throw createAbortError()
-      if (timedOut) throw createMoonshotFailure(this.#platform, "unavailable")
-      if (isAbortError(error)) throw createMoonshotFailure(this.#platform, "unavailable")
-      throw error
-    } finally {
-      clearTimeout(timer)
-      callerSignal.removeEventListener("abort", onCallerAbort)
     }
   }
 }

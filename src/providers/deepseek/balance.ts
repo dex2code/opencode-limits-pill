@@ -1,3 +1,4 @@
+import { isPlainRecord, type UnknownRecord } from "../../core/index.ts"
 import {
   DEEPSEEK_AMOUNT_PATTERN,
   DEEPSEEK_CURRENCY_CODE_PATTERN,
@@ -26,12 +27,6 @@ export interface DeepSeekBalance {
   readonly isAvailable: boolean
   /** Currency entries in the order returned by DeepSeek. */
   readonly entries: readonly DeepSeekBalanceEntry[]
-}
-
-type UnknownRecord = Record<string, unknown>
-
-function isPlainRecord(value: unknown): value is UnknownRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function readString(record: UnknownRecord, field: string): string | undefined {

@@ -11,15 +11,16 @@ Exports the default server plugin created with `createServerPlugin`:
 
 - id: `opencode-limits-pill` (the GUI host assigns the same id to the GUI half);
 - adapters: a factory receiving `(options, context)` that calls
-  `createProductionAdapters({ deepseek: { credentials, fetch }, zaiCodingPlan: { credentials, fetch, clock } })`;
+  `createProductionAdapters({ deepseek: { credentials, fetch }, zaiCodingPlan: { credentials, fetch, clock }, moonshotAi: { platform, credentials, fetch }, moonshotAiCn: { platform, credentials, fetch } })`;
 - each `credentials.resolveApiKey(signal)` calls
   `resolveOpenCodeApiKey(context, <PROVIDER>_PROVIDER_ID, signal)` for the respective
   provider so the active credential is resolved fresh on every retrieval;
 - each `fetch` forwards to the runtime's `globalThis.fetch`; the Z.AI Coding Plan `clock`
   reads `Date.now()` once per retrieval for the relative reset countdowns.
 
-The production catalog contains the DeepSeek and Z.AI Coding Plan adapters, so
-`listProviders` returns `{ providerIDs: ["deepseek", "zai-coding-plan"] }`.
+The production catalog contains the DeepSeek, Z.AI Coding Plan, and both Moonshot
+adapters, so `listProviders` returns
+`{ providerIDs: ["deepseek", "zai-coding-plan", "moonshotai", "moonshotai-cn"] }`.
 
 ## Plugin setup (`plugin.ts`)
 

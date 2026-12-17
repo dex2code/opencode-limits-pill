@@ -58,3 +58,12 @@ export function isAbortError(error: unknown): boolean {
   const name = "name" in error ? error.name : undefined
   return name === "AbortError"
 }
+
+/**
+ * Creates an error shaped like a cancellation, matching `isAbortError`.
+ */
+export function createAbortError(): Error {
+  const error = new Error("Aborted")
+  error.name = "AbortError"
+  return error
+}

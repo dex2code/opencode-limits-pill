@@ -49,6 +49,7 @@ module.exports = plugin.defineWindow((ctx) => {
         : body
     },
   }
+  const statusClient = createRpcStatusClient(gateway)
   const dialogPort: DialogPort = {
     open: (request) => {
       dialogService.Open(DIALOG_ID, { reason: request.reason })
@@ -63,7 +64,7 @@ module.exports = plugin.defineWindow((ctx) => {
   let currentSessionId: string | undefined
 
   const runtime = new SubscriptionRuntime({
-    client: createRpcStatusClient(gateway),
+    client: statusClient,
     clock: hostClock(),
     scheduler: hostScheduler(),
     intervalSeconds,
@@ -147,7 +148,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const log = (...args: unknown[]): void => {
     if (typeof console !== "undefined") console.log("[limits-pill]", ...args)
   }
-  void createRpcStatusClient(gateway)
+  void statusClient
     .listProviders()
     .then((catalog) => {
       log("catalog loaded:", [...catalog].join(", "))
