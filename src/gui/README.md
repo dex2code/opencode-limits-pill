@@ -1,6 +1,6 @@
 # src/gui — Psychoscript window half
 
-The desktop interface half for OpenCode Desktop 2.6.3: a Psychoscript plugin compiled from
+The desktop interface half for OpenCode Desktop 2.6.4: a Psychoscript plugin compiled from
 TypeScript to plain CommonJS and emitted to `dist/gui/` (the plugin folder the host resolves
 through the `./gui-experimental` export; contracts/plugin-manifest.md in
 `specs/007-opencode-2.6.0-compat/`).
