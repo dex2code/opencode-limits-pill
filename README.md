@@ -307,8 +307,10 @@ Published on npm as
 both plugin halves; `update` replaces code while keeping user configuration
 (opencode.json(c) options) and at most one pill and refresh schedule per window; `remove`
 leaves no pill, dialog, or background refresh. Supported platform: **OpenCode Desktop
-2.6.0** (Psychoscript GUI contract 1.21 via `@opencode/plugin@2.6.0`). OpenCode Desktop 2.5.1
-is not supported by this release: stay on the published 0.5.x line there (pin the install).
+2.6.3** (Psychoscript GUI contract 1.21 via `@opencode/plugin@2.6.3`). Earlier OpenCode
+Desktop 2.6.x releases (2.6.0–2.6.2) are not supported by this release: stay on the
+published 0.6.0 line there (pin the install). OpenCode Desktop 2.5.1: stay on the
+published 0.5.x line (pin the install).
 
 ## Architecture
 
@@ -393,7 +395,7 @@ Options: `providerID` (exact match), `mode` (`success`, `fail`, `slow`, `fail-on
 
 ## Development
 
-Requirements: Node.js >= 22.12, Bun 1.4.5, OpenCode Desktop 2.6.0 for manual checks.
+Requirements: Node.js >= 22.12, Bun 1.4.5, OpenCode Desktop 2.6.3 for manual checks.
 
 ```bash
 bun install
@@ -432,6 +434,17 @@ unexpected adapters from the tarball.
   whole verify 3.02 → 2.47 s); package-size and incremental-typecheck candidates evaluated
   and rejected with recorded reasons. All gates pass in one run with zero warnings
   (FR-005: suppressions forbidden); no documented behavior changed.
+
+- **009 (OpenCode Desktop 2.6.3 compatibility)**: host-contract dependency moved to
+  `@opencode/plugin@2.6.3`; supported-platform statement narrowed to Desktop 2.6.3 only —
+  earlier Desktop 2.6.x stays on the published 0.6.0 line (pinned), Desktop 2.5.1 on the
+  0.5.x line. The 2.6.0 → 2.6.3 upgrade was verified payload-identical by npm tarball
+  diff (`dist/**` and `gui-experimental/**` byte-equal; only version metadata and
+  `@opencode/*` sibling pins move; `effect` stays 4.1.0 —
+  [specs/009 research §R1/§R8](specs/009-opencode-2.6.2-compat/research.md)). All
+  automated gates pass with zero source edits and zero skipped checks (`bun run verify`
+  — 481/481 tests, `pack:check` 69 files, `fixtures:build`); package 0.6.0 → 0.7.0.
+  Target platform: OpenCode Desktop 2.6.3 only.
 
 - **007 (OpenCode Desktop 2.6.0 compatibility)**: window half rewritten as a Psychoscript
   plugin (`dist/gui`: `plugin.toml` contract 1.21 + emitted window half), server half kept
