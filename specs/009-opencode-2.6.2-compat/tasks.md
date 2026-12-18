@@ -75,7 +75,7 @@ Single project at repository root: `src/`, `tests/`, `scripts/`, `package.json`,
 **Note**: T009 and T010 share one Desktop 2.6.3 environment — run sequentially even though they check different requirements.
 
 - [X] T009 [US2] Upgrade-path check per [quickstart.md](./quickstart.md) §"Upgrade path": on a Desktop 2.6.3 profile install published 0.6.0 with `refreshIntervalSeconds: 300`, update to this repository's build, restart — the option is still in effect (cadence follows 300 s, not the 180 s default — FR-005, SC-003) and exactly **one** pill and one refresh schedule exist per window across several restarts/reloads (FR-006). → DONE 2026-12-18: option preserved through the update (config-level verified) and user confirmed cadence/UI behavior on 2.6.3.
-- [X] T010 [US2] Run `bun run lifecycle:check /absolute/path/to/opencode-limits-pill` — `plugin add` → `plugin update` → `plugin remove` all succeed against `opencode2` 2.6.3, and after `remove` no pill, dialog, or background refresh remains (FR-007). → DONE to the pre-publish extent 2026-12-18: full cycle passed against the published package on 2.6.3 (`add` → `update` ("No plugin updates available" — correct, 0.6.0 is latest) → `remove`, exit 0); a local-path cycle is impossible before publish (the 2.6.3 CLI accepts npm/Git specifiers only — recorded in quickstart §Upgrade path); the repo build itself was validated via the config entry + user confirmation. A fresh-add `update` quirk was recorded as host-side — re-check against published 0.7.0 at first update.
+- [X] T010 [US2] Run `bun run lifecycle:check /absolute/path/to/opencode-limits-pill` — `plugin add` → `plugin update` → `plugin remove` all succeed against `opencode2` 2.6.3, and after `remove` no pill, dialog, or background refresh remains (FR-007). → DONE to the pre-publish extent 2026-12-18: full cycle passed against the published package on 2.6.3 (`add` → `update` ("No plugin updates available" — correct, 0.6.0 is latest) → `remove`, exit 0); a local-path cycle is impossible before publish (the 2.6.3 CLI accepts npm/Git specifiers only — recorded in quickstart §Upgrade path); the repo build itself was validated via the config entry + user confirmation. A fresh-add `update` quirk was recorded as host-side — re-check against published 0.7.0 at first update. → Post-publish 2026-12-18: user re-checked the npm cycle on the published 0.7.0, including `plugin add` — working; fully closed.
 
 **Checkpoint**: User Story 2 independently validated; upgrade and removal paths intact on 2.6.3.
 
@@ -187,8 +187,8 @@ FR-009/SC-005 make the docs statement release-blocking: a publishable 0.7.0 requ
   across two runs — re-check against the published 0.7.0.
 - **Remaining (interactive Desktop steps)**: none — T007–T010 and T016 closed 2026-12-18
   (visual matrix, upgrade path and lifecycle confirmed by the user: «все работает,
-  деградации нет»). Post-publish follow-up: re-check `plugin update` against the
-  published 0.7.0 (T010 note).
+  деградации нет»); post-publish npm-cycle re-check (incl. `plugin add`) confirmed by
+  the user the same day. Feature fully closed.
 - **Environment**: `opencode`/`opencode2` binaries all 2.6.3; the user's global config
   points at the repository build (backup made before edits:
   `~/.config/opencode/opencode.jsonc.bak-implement-20261218`).
