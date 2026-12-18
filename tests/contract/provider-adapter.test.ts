@@ -11,4 +11,16 @@ runAdapterContractSuite("test fixture adapter", {
     }),
   slow: () => new TestAdapter({ mode: "slow", slowMs: 1_000 }),
   secret: "super-secret",
+  reasons: [
+    {
+      adapter: () =>
+        new TestAdapter({
+          mode: "fail",
+          errorMessage: "Simulated provider failure",
+          secret: "super-secret",
+        }),
+      message: "Simulated provider failure",
+      code: "fixture.failure",
+    },
+  ],
 })

@@ -118,15 +118,15 @@ describe("ZaiCodingPlanUsageAdapter failures and security", () => {
     expect(noPlanError.code).toBe(ZAI_FAILURE_CODES.noPlan)
   })
 
-  it("maps unrecognized envelope failures to the unexpected-response failure", async () => {
+  it("reports a validated non-success envelope code as the code-bearing failure", async () => {
     const unknown = makeAdapter({ handler: async () => jsonResponse(quotaFailureEnvelope(999)) })
-    expect(
-      (
-        await captureAdapterError(() =>
-          unknown.adapter.fetchStatus({ signal: new AbortController().signal }),
-        )
-      ).code,
-    ).toBe(ZAI_FAILURE_CODES.unexpectedResponse)
+    const error = await captureAdapterError(() =>
+      unknown.adapter.fetchStatus({ signal: new AbortController().signal }),
+    )
+    expect(error.message).toBe(ZAI_FAILURE_MESSAGES.providerErrorCode(999))
+    expect(error.code).toBe(ZAI_FAILURE_CODES.providerErrorCode)
+    expect(error.cause).toBeUndefined()
+    expect(error.message).not.toContain(secret)
 
     const damaged = makeAdapter({
       handler: async () => jsonResponse(quotaEnvelope({ limits: [weeklyEntry()] })),
@@ -146,8 +146,8 @@ describe("ZaiCodingPlanUsageAdapter failures and security", () => {
     [429, ZAI_FAILURE_MESSAGES.rateLimited, ZAI_FAILURE_CODES.rateLimited],
     [500, ZAI_FAILURE_MESSAGES.unavailable, ZAI_FAILURE_CODES.unavailable],
     [503, ZAI_FAILURE_MESSAGES.unavailable, ZAI_FAILURE_CODES.unavailable],
-    [400, ZAI_FAILURE_MESSAGES.unexpectedResponse, ZAI_FAILURE_CODES.unexpectedResponse],
-    [404, ZAI_FAILURE_MESSAGES.unexpectedResponse, ZAI_FAILURE_CODES.unexpectedResponse],
+    [400, ZAI_FAILURE_MESSAGES.unexpectedStatus(400), ZAI_FAILURE_CODES.unexpectedStatus],
+    [404, ZAI_FAILURE_MESSAGES.unexpectedStatus(404), ZAI_FAILURE_CODES.unexpectedStatus],
   ])("maps HTTP %i to the safe failure contract", async (status, message, code) => {
     const { adapter } = makeAdapter({
       handler: async () => jsonResponse({ raw: `${rawMarker} ${secret}` }, status),
@@ -186,7 +186,8 @@ describe("ZaiCodingPlanUsageAdapter failures and security", () => {
     const jsonError = await captureAdapterError(() =>
       invalidJson.adapter.fetchStatus({ signal: new AbortController().signal }),
     )
-    expect(jsonError.message).toBe(ZAI_FAILURE_MESSAGES.unexpectedResponse)
+    expect(jsonError.message).toBe(ZAI_FAILURE_MESSAGES.invalidJson)
+    expect(jsonError.code).toBe(ZAI_FAILURE_CODES.invalidJson)
     expect(jsonError.cause).toBeUndefined()
     expect(jsonError.message).not.toContain(secret)
     expect(jsonError.message).not.toContain(rawMarker)

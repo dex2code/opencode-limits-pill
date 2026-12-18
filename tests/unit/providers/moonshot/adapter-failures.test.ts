@@ -13,6 +13,7 @@ import {
 } from "../../../../src/providers/moonshot/index.ts"
 import type { MoonshotPlatform } from "../../../../src/providers/moonshot/ports.ts"
 import {
+  balanceResponse,
   createAbortError,
   createMoonshotTestDependencies,
   hangingResponse,
@@ -33,9 +34,14 @@ async function captureAdapterError(action: () => Promise<unknown>): Promise<Prov
   throw new Error("Expected the retrieval to fail.")
 }
 
+type SingleMessageFailureKind = Exclude<
+  MoonshotFailureKind,
+  "providerErrorCode" | "unexpectedStatus"
+>
+
 function expectFailure(
   platform: MoonshotPlatform,
-  kind: MoonshotFailureKind,
+  kind: SingleMessageFailureKind,
 ): { readonly message: string; readonly code: string } {
   return {
     message: MOONSHOT_FAILURE_MESSAGES[kind](platform.displayName),
@@ -108,16 +114,22 @@ describe("MoonshotBalanceAdapter failures and security", () => {
     [429, "rateLimited"],
     [500, "unavailable"],
     [503, "unavailable"],
-    [400, "unexpectedResponse"],
-    [404, "unexpectedResponse"],
-    [201, "unexpectedResponse"],
+    [400, "unexpectedStatus"],
+    [404, "unexpectedStatus"],
+    [201, "unexpectedStatus"],
   ] as const)("maps HTTP %i to the safe failure contract", async (status, kind) => {
     for (const platform of moonshotPlatforms) {
       const dependencies = createMoonshotTestDependencies(platform, {
         handler: async () => jsonResponse({ raw: `${rawMarker} ${secret}` }, status),
       })
       const adapter = createMoonshotBalanceAdapter(platform, dependencies)
-      const expected = expectFailure(platform, kind)
+      const expected =
+        kind === "unexpectedStatus"
+          ? {
+              message: MOONSHOT_FAILURE_MESSAGES.unexpectedStatus(platform.displayName, status),
+              code: `${platform.providerID}.${MOONSHOT_FAILURE_CODE_SUFFIXES.unexpectedStatus}`,
+            }
+          : expectFailure(platform, kind)
 
       const error = await captureAdapterError(() =>
         adapter.fetchStatus({ signal: new AbortController().signal }),
@@ -128,6 +140,47 @@ describe("MoonshotBalanceAdapter failures and security", () => {
       expect(error.cause).toBeUndefined()
       expect(`${error.message} ${String(error.cause)}`).not.toContain(secret)
       expect(`${error.message} ${String(error.cause)}`).not.toContain(rawMarker)
+    }
+  })
+
+  it.each([99, 600, 999])(
+    "falls back to the frozen text for the out-of-range HTTP status %i",
+    async (status) => {
+      for (const platform of moonshotPlatforms) {
+        const dependencies = createMoonshotTestDependencies(platform, {
+          handler: async () => jsonResponse({ raw: `${rawMarker} ${secret}` }, status),
+        })
+        const adapter = createMoonshotBalanceAdapter(platform, dependencies)
+        const expected = expectFailure(platform, "unexpectedResponse")
+
+        const error = await captureAdapterError(() =>
+          adapter.fetchStatus({ signal: new AbortController().signal }),
+        )
+
+        expect(error.message).toBe(expected.message)
+        expect(error.code).toBe(expected.code)
+        expect(error.cause).toBeUndefined()
+      }
+    },
+  )
+
+  it("maps a non-zero envelope code to the platform's code-bearing failure", async () => {
+    for (const platform of moonshotPlatforms) {
+      const dependencies = createMoonshotTestDependencies(platform, {
+        handler: async () => jsonResponse(balanceResponse({}, { code: 7 })),
+      })
+      const adapter = createMoonshotBalanceAdapter(platform, dependencies)
+
+      const error = await captureAdapterError(() =>
+        adapter.fetchStatus({ signal: new AbortController().signal }),
+      )
+
+      expect(error.message).toBe(
+        MOONSHOT_FAILURE_MESSAGES.providerErrorCode(platform.displayName, 7),
+      )
+      expect(error.code).toBe(`${platform.providerID}.provider_error_code`)
+      expect(error.cause).toBeUndefined()
+      expect(error.message).not.toContain(secret)
     }
   })
 
@@ -160,7 +213,9 @@ describe("MoonshotBalanceAdapter failures and security", () => {
       const jsonError = await captureAdapterError(() =>
         invalidJson.fetchStatus({ signal: new AbortController().signal }),
       )
-      expect(jsonError.message).toBe(expected.message)
+      const invalidJsonExpected = expectFailure(platform, "invalidJson")
+      expect(jsonError.message).toBe(invalidJsonExpected.message)
+      expect(jsonError.code).toBe(invalidJsonExpected.code)
       expect(jsonError.cause).toBeUndefined()
       expect(jsonError.message).not.toContain(secret)
       expect(jsonError.message).not.toContain(rawMarker)

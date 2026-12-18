@@ -87,7 +87,9 @@ pill, later failures keep the balance stale with the message.
 | HTTP 402                                                                        | `DeepSeek reports insufficient balance.`                                  | `deepseek.insufficient_balance`   |
 | HTTP 429                                                                        | `DeepSeek rate limit reached. Try again later.`                           | `deepseek.rate_limited`           |
 | Timeout, network failure, HTTP 5xx                                              | `DeepSeek is temporarily unavailable. Try again later.`                   | `deepseek.unavailable`            |
-| Malformed data, invalid amount/currency, duplicates, empty list, parse failure, other non-200 | `DeepSeek returned an unexpected balance response.`          | `deepseek.unexpected_response`    |
+| Non-JSON body on HTTP 200 (empty, HTML, text, parse failure)                    | `DeepSeek returned a response that was not valid JSON.`                   | `deepseek.invalid_json`           |
+| Other HTTP status (100–599, outside the recognized set)                         | `DeepSeek returned unexpected HTTP status N.`                             | `deepseek.unexpected_status`      |
+| Malformed/unrecognized balance data (invalid amount/currency, duplicates, empty list) | `DeepSeek returned an unexpected balance response.`                 | `deepseek.unexpected_response`    |
 
 HTTP 402 is a failure; in-band `is_available: false` is the loaded `Insufficient balance`
 state. Unknown thrown values map to the generic fallback
@@ -133,7 +135,9 @@ The countdown reflects the last successful retrieval and updates at the refresh 
 
 - success requires `success: true` and `code: 200`;
 - envelope `1000` or HTTP 401/403 → key rejected; `1113` → no personal plan; both are
-  recognized regardless of `success`; any other failed envelope is unexpected;
+  recognized regardless of `success`; any other validated numeric envelope code (≠ `200`)
+  is reported verbatim as the provider error code; missing, non-numeric, or out-of-range
+  codes and every unrecognized shape are the frozen unexpected response;
 - `data.limits` is a non-empty array; only `CREDIT_LIMIT` entries with windows
   `{unit: 3, number: 5}` (5 hours) and `{unit: 6, number: 1}` (weekly) are recognized,
   other entries ignored;
@@ -160,7 +164,10 @@ keys, headers, and raw bodies never reach UI, RPC, errors, or logs.
 | Envelope `1113`                                        | `The API key is not associated with a GLM Coding Plan.`                         | `zai-coding-plan.no_plan`               |
 | HTTP 429                                               | `Z.AI rate limit reached. Try again later.`                                     | `zai-coding-plan.rate_limited`          |
 | Timeout, network failure, HTTP 5xx                     | `Z.AI is temporarily unavailable. Try again later.`                             | `zai-coding-plan.unavailable`           |
-| Malformed/unrecognized response, parse failure, other non-200 | `Z.AI returned an unexpected usage response.`                            | `zai-coding-plan.unexpected_response`   |
+| Envelope error code inside HTTP 200 (validated number, not `1000`/`1113`/`200`) | `Z.AI reported error code N for the usage request.`     | `zai-coding-plan.provider_error_code`   |
+| Non-JSON body on HTTP 200 (empty, HTML, text, parse failure) | `Z.AI returned a response that was not valid JSON.`                   | `zai-coding-plan.invalid_json`          |
+| Other HTTP status (100–599, outside the recognized set) | `Z.AI returned unexpected HTTP status N.`                                     | `zai-coding-plan.unexpected_status`     |
+| Malformed/unrecognized response structure; missing, non-numeric, or out-of-range envelope code | `Z.AI returned an unexpected usage response.` | `zai-coding-plan.unexpected_response`  |
 
 References: [GLM Coding Plan Overview](https://docs.z.ai/devpack/overview),
 [Integrate Z.AI with OpenCode](https://docs.z.ai/devpack/tool/opencode).
@@ -197,11 +204,14 @@ China renders `CNY`/`¥` and never the global currency or figures. Negative amou
 the minus before the symbol (`-$2.50` from `-2.5`); an amount rounding to zero loses it.
 No trailing newline, no adapter title.
 
-**Strict response validation** — accepted only when the payload is a plain object with
-`code` exactly the number `0`, a plain-object `data`, and finite JSON-number
-`available_balance`, `voucher_balance`, `cash_balance` (any sign; a string figure fails).
-`scode`, `status`, and unknown fields are ignored. Values are carried as reported;
-rounding happens only at render time.
+**Strict response validation** — a payload is a plain object whose `code` is a validated
+numeric envelope code: `0` is the documented success code; any other validated number is
+reported verbatim (`<Name> reported error code N …`). Success further requires a
+plain-object `data` with finite JSON-number `available_balance`, `voucher_balance`,
+`cash_balance` (any sign; a string figure fails). A missing, non-numeric, out-of-range,
+or success code with unusable figures — and every unrecognized shape — is the frozen
+unexpected response. `scode`, `status`, and unknown fields are ignored. Values are
+carried as reported; rounding happens only at render time.
 
 **Credentials and request** — each instance resolves its own provider's active credential
 per retrieval (stored key or `MOONSHOT_API_KEY`); nothing cached or persisted. Fixed
@@ -218,7 +228,10 @@ hard 10-second timeout; injected transport (runtime `fetch`).
 | HTTP 401/403 (incl. cross-platform key mismatch)     | `<Name> rejected the API key. Reconnect the <Name> provider in OpenCode.`    | `moonshotai[-cn].credential_rejected`  |
 | HTTP 429                                             | `<Name> rate limit reached. Try again later.`                                | `moonshotai[-cn].rate_limited`         |
 | Timeout, network failure, HTTP 5xx                   | `<Name> is temporarily unavailable. Try again later.`                        | `moonshotai[-cn].unavailable`          |
-| Malformed envelope/figures, parse failure, other non-200 | `<Name> returned an unexpected balance response.`                        | `moonshotai[-cn].unexpected_response`  |
+| Envelope error code inside HTTP 200 (validated number ≠ `0`) | `<Name> reported error code N for the balance request.`              | `moonshotai[-cn].provider_error_code`  |
+| Non-JSON body on HTTP 200 (empty, HTML, text, parse failure) | `<Name> returned a response that was not valid JSON.`                | `moonshotai[-cn].invalid_json`         |
+| Other HTTP status (100–599, outside the recognized set) | `<Name> returned unexpected HTTP status N.`                              | `moonshotai[-cn].unexpected_status`    |
+| Malformed envelope/figures; missing, non-numeric, or out-of-range code | `<Name> returned an unexpected balance response.`        | `moonshotai[-cn].unexpected_response`  |
 
 There is no HTTP 402 kind: a low balance arrives as in-band data
 (`available_balance <= 0` → loaded `Insufficient balance`).
@@ -421,6 +434,16 @@ the legacy GUI bundle, `tests/`, `specs/`, `scripts/`, `.specify/`, fixtures, an
 unexpected adapters from the tarball.
 
 ### Verification state
+
+- **010 (provider failure reasons)**: the catch-all `unexpected_response` split into three
+  safe, exact reasons — provider-reported envelope error codes inside HTTP 200 are now
+  visible (`Z.AI reported error code N for the usage request.`, `<Name> reported error code
+  N for the balance request.`), non-JSON bodies and unexpected HTTP statuses have their own
+  messages and codes (`*.invalid_json`, `*.unexpected_status`; status interpolated only
+  within 100–599, envelope codes only 0–999999, else the frozen structural text).
+  Pill labels/states, dedicated causes, and frozen structural texts unchanged; contract
+  suite asserts every documented reason byte-for-byte. All automated gates pass
+  (`bun run verify`, `pack:check`); package 0.7.0 → 0.8.0. Same host target: Desktop 2.6.3.
 
 - **008 (codebase review and hardening)**: behavior-preserving full-codebase review recorded
   in a dispositioned findings register

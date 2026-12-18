@@ -44,10 +44,23 @@ describe("decodeZaiCodingPlanUsage envelope rules", () => {
     expect(failureOf({ success: true, code: 1113 })).toBe("noPlan")
   })
 
-  it("maps every other failed envelope to the unexpected-response failure", () => {
-    expect(failureOf(quotaFailureEnvelope(999))).toBe("unexpectedResponse")
+  it("reports any other validated envelope code as the code-bearing provider-error failure", () => {
+    expect(decodeZaiCodingPlanUsage(quotaFailureEnvelope(999))).toEqual({
+      kind: "failure",
+      failure: "providerErrorCode",
+      code: 999,
+    })
+    expect(failureOf({ success: true, code: 500 })).toBe("providerErrorCode")
+    expect(failureOf({ success: true, code: 0 })).toBe("providerErrorCode")
+    expect(failureOf({ success: true, code: 999_999 })).toBe("providerErrorCode")
+  })
+
+  it("maps non-validated, out-of-range, and success codes to the frozen structural failure", () => {
     expect(failureOf({ success: false, code: "1000" })).toBe("unexpectedResponse")
-    expect(failureOf({ success: true, code: 500 })).toBe("unexpectedResponse")
+    expect(failureOf({ success: true, code: "200" })).toBe("unexpectedResponse")
+    expect(failureOf({ success: true, code: 1.5 })).toBe("unexpectedResponse")
+    expect(failureOf({ success: true, code: -1 })).toBe("unexpectedResponse")
+    expect(failureOf({ success: true, code: 1_000_000 })).toBe("unexpectedResponse")
     expect(failureOf({ success: true })).toBe("unexpectedResponse")
     expect(failureOf(null)).toBe("unexpectedResponse")
     expect(failureOf("ok")).toBe("unexpectedResponse")

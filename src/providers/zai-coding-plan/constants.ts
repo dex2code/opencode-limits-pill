@@ -138,6 +138,9 @@ export const ZAI_FAILURE_MESSAGES = {
   rateLimited: "Z.AI rate limit reached. Try again later.",
   unavailable: "Z.AI is temporarily unavailable. Try again later.",
   unexpectedResponse: "Z.AI returned an unexpected usage response.",
+  providerErrorCode: (code: number) => `Z.AI reported error code ${code} for the usage request.`,
+  invalidJson: "Z.AI returned a response that was not valid JSON.",
+  unexpectedStatus: (status: number) => `Z.AI returned unexpected HTTP status ${status}.`,
 } as const
 
 /** Stable failure codes paired with each safe Z.AI failure message. */
@@ -148,4 +151,7 @@ export const ZAI_FAILURE_CODES = {
   rateLimited: "zai-coding-plan.rate_limited",
   unavailable: "zai-coding-plan.unavailable",
   unexpectedResponse: "zai-coding-plan.unexpected_response",
+  providerErrorCode: "zai-coding-plan.provider_error_code",
+  invalidJson: "zai-coding-plan.invalid_json",
+  unexpectedStatus: "zai-coding-plan.unexpected_status",
 } as const

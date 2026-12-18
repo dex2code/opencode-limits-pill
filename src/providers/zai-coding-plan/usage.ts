@@ -1,4 +1,4 @@
-import { isPlainRecord, type UnknownRecord } from "../../core/index.ts"
+import { isPlainRecord, isValidEnvelopeCode, type UnknownRecord } from "../../core/index.ts"
 import {
   ZAI_ENTRY_FIELDS,
   ZAI_ENTRY_TYPE_CREDIT_LIMIT,
@@ -41,11 +41,16 @@ export interface ZaiCodingPlanUsage {
 
 /**
  * The outcome of decoding one untrusted quota envelope: a validated usage snapshot or a
- * recognized failure kind for safe error mapping.
+ * recognized failure kind — carrying the validated envelope code for the code-bearing kind —
+ * for safe error mapping.
  */
 export type ZaiCodingPlanDecodeResult =
   | { readonly kind: "usage"; readonly usage: ZaiCodingPlanUsage }
-  | { readonly kind: "failure"; readonly failure: ZaiCodingPlanFailureKind }
+  | {
+      readonly kind: "failure"
+      readonly failure: ZaiCodingPlanFailureKind
+      readonly code?: number
+    }
 
 function isNonNegativeFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0
@@ -92,12 +97,15 @@ function decodeWindow(record: UnknownRecord): ZaiCodingPlanWindowUsage | undefin
  *
  * The documented failure codes (key rejection 1000, plan-less key 1113) are recognized
  * first, whatever the success flag says, because Z.AI reports rejected keys inside
- * successful HTTP responses. A response is successful only when `success` is true and
- * `code` is 200; every other envelope is the safe unexpected-response failure. Only the
- * credit-entry rows matching the 5-hour and weekly window pairs are recognized; unknown
- * entry kinds and window pairs are ignored, unknown fields are ignored, reported values
- * are preserved exactly. A missing, duplicated, or malformed 5-hour window or a damaged
- * recognized weekly window fails the whole decode.
+ * successful HTTP responses. Any other validated numeric envelope code that is not the
+ * success code is reported as the code-bearing provider-error failure with that number. A
+ * response is successful only when `success` is true and `code` is 200; a missing,
+ * non-numeric, out-of-range, or success code in a failed envelope, and every unrecognized
+ * shape, is the frozen unexpected-response failure. Only the credit-entry rows matching the
+ * 5-hour and weekly window pairs are recognized; unknown entry kinds and window pairs are
+ * ignored, unknown fields are ignored, reported values are preserved exactly. A missing,
+ * duplicated, or malformed 5-hour window or a damaged recognized weekly window fails the
+ * whole decode.
  */
 export function decodeZaiCodingPlanUsage(value: unknown): ZaiCodingPlanDecodeResult {
   if (!isPlainRecord(value)) return { kind: "failure", failure: "unexpectedResponse" }
@@ -108,6 +116,9 @@ export function decodeZaiCodingPlanUsage(value: unknown): ZaiCodingPlanDecodeRes
   }
   if (code === ZAI_ENVELOPE_NO_PLAN_CODE) {
     return { kind: "failure", failure: "noPlan" }
+  }
+  if (isValidEnvelopeCode(code) && code !== ZAI_ENVELOPE_SUCCESS_CODE) {
+    return { kind: "failure", failure: "providerErrorCode", code }
   }
   if (value[ZAI_ENVELOPE_FIELDS.success] !== true || code !== ZAI_ENVELOPE_SUCCESS_CODE) {
     return { kind: "failure", failure: "unexpectedResponse" }

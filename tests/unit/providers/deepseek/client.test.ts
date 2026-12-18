@@ -64,10 +64,11 @@ describe("fetchDeepSeekBalance", () => {
     [500, DEEPSEEK_FAILURE_MESSAGES.unavailable, DEEPSEEK_FAILURE_CODES.unavailable],
     [503, DEEPSEEK_FAILURE_MESSAGES.unavailable, DEEPSEEK_FAILURE_CODES.unavailable],
     [599, DEEPSEEK_FAILURE_MESSAGES.unavailable, DEEPSEEK_FAILURE_CODES.unavailable],
-    [400, DEEPSEEK_FAILURE_MESSAGES.unexpectedResponse, DEEPSEEK_FAILURE_CODES.unexpectedResponse],
-    [404, DEEPSEEK_FAILURE_MESSAGES.unexpectedResponse, DEEPSEEK_FAILURE_CODES.unexpectedResponse],
-    [408, DEEPSEEK_FAILURE_MESSAGES.unexpectedResponse, DEEPSEEK_FAILURE_CODES.unexpectedResponse],
-    [201, DEEPSEEK_FAILURE_MESSAGES.unexpectedResponse, DEEPSEEK_FAILURE_CODES.unexpectedResponse],
+    [400, DEEPSEEK_FAILURE_MESSAGES.unexpectedStatus(400), DEEPSEEK_FAILURE_CODES.unexpectedStatus],
+    [404, DEEPSEEK_FAILURE_MESSAGES.unexpectedStatus(404), DEEPSEEK_FAILURE_CODES.unexpectedStatus],
+    [408, DEEPSEEK_FAILURE_MESSAGES.unexpectedStatus(408), DEEPSEEK_FAILURE_CODES.unexpectedStatus],
+    [201, DEEPSEEK_FAILURE_MESSAGES.unexpectedStatus(201), DEEPSEEK_FAILURE_CODES.unexpectedStatus],
+    [999, DEEPSEEK_FAILURE_MESSAGES.unexpectedResponse, DEEPSEEK_FAILURE_CODES.unexpectedResponse],
   ])("maps HTTP %i to the safe failure message and code", async (status, message, code) => {
     const transport = createRecordingTransport(async () =>
       jsonResponse({ raw: rawMarker, key: apiKey }, status),
@@ -108,7 +109,7 @@ describe("fetchDeepSeekBalance", () => {
     expect(error.message).not.toContain(rawMarker)
   })
 
-  it("maps invalid JSON on HTTP 200 to the unexpected-response message", async () => {
+  it("maps invalid JSON on HTTP 200 to the not-valid-JSON message", async () => {
     const transport = createRecordingTransport(async () =>
       invalidJsonResponse(200, new SyntaxError(`bad body ${rawMarker}`)),
     )
@@ -121,8 +122,8 @@ describe("fetchDeepSeekBalance", () => {
       }),
     )
 
-    expect(error.message).toBe(DEEPSEEK_FAILURE_MESSAGES.unexpectedResponse)
-    expect(error.code).toBe(DEEPSEEK_FAILURE_CODES.unexpectedResponse)
+    expect(error.message).toBe(DEEPSEEK_FAILURE_MESSAGES.invalidJson)
+    expect(error.code).toBe(DEEPSEEK_FAILURE_CODES.invalidJson)
     expect(error.cause).toBeUndefined()
     expect(error.message).not.toContain(rawMarker)
   })

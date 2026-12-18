@@ -21,9 +21,10 @@ This feature changes no external interface (spec Assumptions, FR-003, FR-010). T
 
 Documented in README (per-provider failure tables) and enforced by `tests/contract/*`:
 
-- `deepseek.*`: `credential_missing`, `credential_rejected`, `insufficient_balance`, `rate_limited`, `unavailable`, `unexpected_response`.
-- `zai-coding-plan.*`: `credential_missing`, `credential_rejected`, `no_plan`, `rate_limited`, `unavailable`, `unexpected_response`.
-- `moonshotai[-cn].*`: `credential_missing`, `credential_rejected`, `rate_limited`, `unavailable`, `unexpected_response` (no 402 kind; low balance is in-band data).
+- `deepseek.*`: `credential_missing`, `credential_rejected`, `insufficient_balance`, `rate_limited`, `unavailable`, `unexpected_response`, plus `invalid_json` (non-JSON HTTP 200 body → `DeepSeek returned a response that was not valid JSON.`) and `unexpected_status` (HTTP status outside {200, 401, 402, 403, 429, 500–599} but within 100–599 → `DeepSeek returned unexpected HTTP status N.`) — added by 010.
+- `zai-coding-plan.*`: `credential_missing`, `credential_rejected`, `no_plan`, `rate_limited`, `unavailable`, `unexpected_response`, plus `provider_error_code` (validated non-success envelope code inside HTTP 200 → `Z.AI reported error code N for the usage request.`), `invalid_json` (→ `Z.AI returned a response that was not valid JSON.`), and `unexpected_status` (→ `Z.AI returned unexpected HTTP status N.`) — added by 010.
+- `moonshotai[-cn].*`: `credential_missing`, `credential_rejected`, `rate_limited`, `unavailable`, `unexpected_response` (no 402 kind; low balance is in-band data), plus `provider_error_code` (validated non-zero envelope code → `<displayName> reported error code N for the balance request.`), `invalid_json` (→ `<displayName> returned a response that was not valid JSON.`), and `unexpected_status` (→ `<displayName> returned unexpected HTTP status N.`) — added by 010.
+- Interpolation rule (010): only validated integers are ever interpolated — HTTP statuses must be integers in 100–599 (RFC 9110 §15) and envelope codes integers in 0–999999; a missing, non-numeric, or out-of-range value falls back to the provider's frozen `unexpected_response` text. Success codes (`Z.AI` `200`, Moonshot `0`) are never rendered as error codes.
 - Message strings are fixed safe English; unknown thrown values map to the generic `Subscription data could not be retrieved.`; keys, headers, raw bodies, and stack traces never surface.
 
 ## 4. Pill and dialog behavior matrix

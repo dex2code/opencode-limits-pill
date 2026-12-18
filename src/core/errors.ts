@@ -13,6 +13,47 @@ export interface ErrorDetail {
  */
 export const GENERIC_FAILURE_MESSAGE = "Subscription data could not be retrieved."
 
+/** The smallest envelope error code interpolated into a safe failure message. */
+export const ENVELOPE_CODE_MIN = 0
+
+/** The largest envelope error code interpolated into a safe failure message. */
+export const ENVELOPE_CODE_MAX = 999_999
+
+/** The smallest valid HTTP status code (RFC 9110 §15 classes 1xx–5xx). */
+export const HTTP_STATUS_MIN = 100
+
+/** The largest valid HTTP status code (RFC 9110 §15 classes 1xx–5xx). */
+export const HTTP_STATUS_MAX = 599
+
+/**
+ * Whether `value` is a provider-reported envelope error code that may be interpolated into
+ * a safe failure message: an integer inside the accepted range. Anything else must fall
+ * back to the frozen structural-anomaly reason so unvalidated provider data never reaches
+ * the UI.
+ */
+export function isValidEnvelopeCode(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= ENVELOPE_CODE_MIN &&
+    value <= ENVELOPE_CODE_MAX
+  )
+}
+
+/**
+ * Whether `value` is an HTTP status that may be interpolated into a safe failure message: an
+ * integer inside the RFC 9110 §15 status-code classes (1xx–5xx). Anything else must fall
+ * back to the frozen structural-anomaly reason so intermediary garbage never reaches the UI.
+ */
+export function isValidHttpStatus(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= HTTP_STATUS_MIN &&
+    value <= HTTP_STATUS_MAX
+  )
+}
+
 /**
  * An expected provider failure. Adapters should throw this instead of raw provider errors so
  * the status service can expose a user-facing message without leaking secrets.

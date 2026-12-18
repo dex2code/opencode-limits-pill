@@ -1,4 +1,4 @@
-import { createAbortError, isAbortError } from "../../core/index.ts"
+import { createAbortError, isAbortError, isValidHttpStatus } from "../../core/index.ts"
 import { decodeMoonshotBalance, type MoonshotBalance } from "./balance.ts"
 import {
   MOONSHOT_ACCEPT_HEADER,
@@ -38,6 +38,9 @@ function mapFailureStatus(platform: MoonshotPlatform, status: number): void {
   ) {
     throw createMoonshotFailure(platform, "unavailable")
   }
+  if (isValidHttpStatus(status)) {
+    throw createMoonshotFailure(platform, "unexpectedStatus", status)
+  }
   throw createMoonshotFailure(platform, "unexpectedResponse")
 }
 
@@ -76,11 +79,14 @@ export async function fetchMoonshotBalance(
     body = await response.json()
   } catch {
     if (input.signal.aborted) throw createAbortError()
-    throw createMoonshotFailure(input.platform, "unexpectedResponse")
+    throw createMoonshotFailure(input.platform, "invalidJson")
   }
   if (input.signal.aborted) throw createAbortError()
 
-  const balance = decodeMoonshotBalance(body)
-  if (balance === undefined) throw createMoonshotFailure(input.platform, "unexpectedResponse")
-  return balance
+  const result = decodeMoonshotBalance(body)
+  if (result.kind === "balance") return result.balance
+  if (result.kind === "providerError") {
+    throw createMoonshotFailure(input.platform, "providerErrorCode", result.code)
+  }
+  throw createMoonshotFailure(input.platform, "unexpectedResponse")
 }

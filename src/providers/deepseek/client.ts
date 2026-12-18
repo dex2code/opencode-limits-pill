@@ -1,4 +1,4 @@
-import { createAbortError, isAbortError } from "../../core/index.ts"
+import { createAbortError, isAbortError, isValidHttpStatus } from "../../core/index.ts"
 import { type DeepSeekBalance, decodeDeepSeekBalance } from "./balance.ts"
 import {
   DEEPSEEK_ACCEPT_HEADER,
@@ -40,6 +40,9 @@ function mapFailureStatus(status: number): void {
   ) {
     throw createDeepSeekFailure("unavailable")
   }
+  if (isValidHttpStatus(status)) {
+    throw createDeepSeekFailure("unexpectedStatus", status)
+  }
   throw createDeepSeekFailure("unexpectedResponse")
 }
 
@@ -77,7 +80,7 @@ export async function fetchDeepSeekBalance(
     body = await response.json()
   } catch {
     if (input.signal.aborted) throw createAbortError()
-    throw createDeepSeekFailure("unexpectedResponse")
+    throw createDeepSeekFailure("invalidJson")
   }
   if (input.signal.aborted) throw createAbortError()
 

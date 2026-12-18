@@ -12,8 +12,8 @@ import { balanceResponse } from "../../../helpers/moonshot.ts"
 
 function balance(figures: Parameters<typeof balanceResponse>[0] = {}): MoonshotBalance {
   const decoded = decodeMoonshotBalance(balanceResponse(figures))
-  if (decoded === undefined) throw new Error("fixture must be valid")
-  return decoded
+  if (decoded.kind !== "balance") throw new Error("fixture must be valid")
+  return decoded.balance
 }
 
 describe("formatMoonshotPill", () => {

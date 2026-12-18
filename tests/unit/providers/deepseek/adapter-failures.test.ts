@@ -102,8 +102,8 @@ describe("DeepSeekBalanceAdapter failures and security", () => {
     [429, DEEPSEEK_FAILURE_MESSAGES.rateLimited, DEEPSEEK_FAILURE_CODES.rateLimited],
     [500, DEEPSEEK_FAILURE_MESSAGES.unavailable, DEEPSEEK_FAILURE_CODES.unavailable],
     [503, DEEPSEEK_FAILURE_MESSAGES.unavailable, DEEPSEEK_FAILURE_CODES.unavailable],
-    [400, DEEPSEEK_FAILURE_MESSAGES.unexpectedResponse, DEEPSEEK_FAILURE_CODES.unexpectedResponse],
-    [404, DEEPSEEK_FAILURE_MESSAGES.unexpectedResponse, DEEPSEEK_FAILURE_CODES.unexpectedResponse],
+    [400, DEEPSEEK_FAILURE_MESSAGES.unexpectedStatus(400), DEEPSEEK_FAILURE_CODES.unexpectedStatus],
+    [404, DEEPSEEK_FAILURE_MESSAGES.unexpectedStatus(404), DEEPSEEK_FAILURE_CODES.unexpectedStatus],
   ])("maps HTTP %i to the safe failure contract", async (status, message, code) => {
     const { adapter } = makeAdapter({
       handler: async () => jsonResponse({ raw: `${rawMarker} ${secret}` }, status),
@@ -142,7 +142,8 @@ describe("DeepSeekBalanceAdapter failures and security", () => {
     const jsonError = await captureAdapterError(() =>
       invalidJson.adapter.fetchStatus({ signal: new AbortController().signal }),
     )
-    expect(jsonError.message).toBe(DEEPSEEK_FAILURE_MESSAGES.unexpectedResponse)
+    expect(jsonError.message).toBe(DEEPSEEK_FAILURE_MESSAGES.invalidJson)
+    expect(jsonError.code).toBe(DEEPSEEK_FAILURE_CODES.invalidJson)
     expect(jsonError.cause).toBeUndefined()
     expect(jsonError.message).not.toContain(secret)
     expect(jsonError.message).not.toContain(rawMarker)

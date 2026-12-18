@@ -1,9 +1,15 @@
 export { isPlainRecord, type UnknownRecord } from "./decode"
 export {
   createAbortError,
+  ENVELOPE_CODE_MAX,
+  ENVELOPE_CODE_MIN,
   type ErrorDetail,
   GENERIC_FAILURE_MESSAGE,
+  HTTP_STATUS_MAX,
+  HTTP_STATUS_MIN,
   isAbortError,
+  isValidEnvelopeCode,
+  isValidHttpStatus,
   ProviderAdapterError,
   toErrorDetail,
 } from "./errors"

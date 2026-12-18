@@ -99,6 +99,8 @@ export const DEEPSEEK_FAILURE_MESSAGES = {
   rateLimited: "DeepSeek rate limit reached. Try again later.",
   unavailable: "DeepSeek is temporarily unavailable. Try again later.",
   unexpectedResponse: "DeepSeek returned an unexpected balance response.",
+  invalidJson: "DeepSeek returned a response that was not valid JSON.",
+  unexpectedStatus: (status: number) => `DeepSeek returned unexpected HTTP status ${status}.`,
 } as const
 
 /** Stable failure codes paired with each safe DeepSeek failure message. */
@@ -109,4 +111,6 @@ export const DEEPSEEK_FAILURE_CODES = {
   rateLimited: "deepseek.rate_limited",
   unavailable: "deepseek.unavailable",
   unexpectedResponse: "deepseek.unexpected_response",
+  invalidJson: "deepseek.invalid_json",
+  unexpectedStatus: "deepseek.unexpected_status",
 } as const

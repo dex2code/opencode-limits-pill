@@ -1,4 +1,4 @@
-import { createAbortError, isAbortError } from "../../core/index.ts"
+import { createAbortError, isAbortError, isValidHttpStatus } from "../../core/index.ts"
 import {
   ZAI_ACCEPT_LANGUAGE_HEADER,
   ZAI_ACCEPT_LANGUAGE_VALUE,
@@ -39,11 +39,16 @@ function mapFailureStatus(status: number): void {
   if (status >= ZAI_HTTP_STATUS.serverErrorMin && status <= ZAI_HTTP_STATUS.serverErrorMax) {
     throw createZaiCodingPlanFailure("unavailable")
   }
+  if (isValidHttpStatus(status)) {
+    throw createZaiCodingPlanFailure("unexpectedStatus", status)
+  }
   throw createZaiCodingPlanFailure("unexpectedResponse")
 }
 
 function decodeOrThrow(result: ZaiCodingPlanDecodeResult): ZaiCodingPlanUsage {
-  if (result.kind === "failure") throw createZaiCodingPlanFailure(result.failure)
+  if (result.kind === "failure") {
+    throw createZaiCodingPlanFailure(result.failure, result.code)
+  }
   return result.usage
 }
 
@@ -83,7 +88,7 @@ export async function fetchZaiCodingPlanUsage(
     body = await response.json()
   } catch {
     if (input.signal.aborted) throw createAbortError()
-    throw createZaiCodingPlanFailure("unexpectedResponse")
+    throw createZaiCodingPlanFailure("invalidJson")
   }
   if (input.signal.aborted) throw createAbortError()
 

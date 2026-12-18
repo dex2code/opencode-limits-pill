@@ -90,7 +90,9 @@ HTTP-статус — делает запрос неудачным.
 | HTTP 402 | `DeepSeek reports insufficient balance.` | `deepseek.insufficient_balance` |
 | HTTP 429 | `DeepSeek rate limit reached. Try again later.` | `deepseek.rate_limited` |
 | Таймаут, сетевая ошибка, HTTP 5xx | `DeepSeek is temporarily unavailable. Try again later.` | `deepseek.unavailable` |
-| Искажённые данные, неверная сумма/валюта, дубликаты, пустой список, ошибка разбора, прочий не-200 | `DeepSeek returned an unexpected balance response.` | `deepseek.unexpected_response` |
+| Не-JSON тело на HTTP 200 (пустое, HTML, текст, ошибка разбора) | `DeepSeek returned a response that was not valid JSON.` | `deepseek.invalid_json` |
+| Прочий HTTP-статус (100–599 вне распознанного набора) | `DeepSeek returned unexpected HTTP status N.` | `deepseek.unexpected_status` |
+| Искажённые/неопознанные данные баланса (неверная сумма/валюта, дубликаты, пустой список) | `DeepSeek returned an unexpected balance response.` | `deepseek.unexpected_response` |
 
 HTTP 402 — ошибка; внутриканальный `is_available: false` — состояние loaded
 `Insufficient balance`. Неожиданные исключения вне `ProviderAdapterError` заменяются
@@ -166,7 +168,10 @@ DeepSeek; ничего не кэшируется. Фиксированный з�
 | Конверт `1113` | `The API key is not associated with a GLM Coding Plan.` | `zai-coding-plan.no_plan` |
 | HTTP 429 | `Z.AI rate limit reached. Try again later.` | `zai-coding-plan.rate_limited` |
 | Таймаут, сетевая ошибка, HTTP 5xx | `Z.AI is temporarily unavailable. Try again later.` | `zai-coding-plan.unavailable` |
-| Искажённый/неопознанный ответ, ошибка разбора, прочий не-200 | `Z.AI returned an unexpected usage response.` | `zai-coding-plan.unexpected_response` |
+| Код ошибки конверта внутри HTTP 200 (валидное число, не `1000`/`1113`/`200`) | `Z.AI reported error code N for the usage request.` | `zai-coding-plan.provider_error_code` |
+| Не-JSON тело на HTTP 200 (пустое, HTML, текст, ошибка разбора) | `Z.AI returned a response that was not valid JSON.` | `zai-coding-plan.invalid_json` |
+| Прочий HTTP-статус (100–599 вне распознанного набора) | `Z.AI returned unexpected HTTP status N.` | `zai-coding-plan.unexpected_status` |
+| Искажённая/неопознанная структура ответа; отсутствующий, нечисловой или вне диапазона код конверта | `Z.AI returned an unexpected usage response.` | `zai-coding-plan.unexpected_response` |
 
 Источники: [GLM Coding Plan Overview](https://docs.z.ai/devpack/overview) и
 [подключение Z.AI к OpenCode](https://docs.z.ai/devpack/tool/opencode).
@@ -224,7 +229,10 @@ plain-object `data` и конечными JSON-числами `available_balance
 | HTTP 401/403 (включая кросс-платформенный mismatch ключа) | `<Name> rejected the API key. Reconnect the <Name> provider in OpenCode.` | `moonshotai[-cn].credential_rejected` |
 | HTTP 429 | `<Name> rate limit reached. Try again later.` | `moonshotai[-cn].rate_limited` |
 | Таймаут, сетевая ошибка, HTTP 5xx | `<Name> is temporarily unavailable. Try again later.` | `moonshotai[-cn].unavailable` |
-| Искажённый конверт/значения, ошибка разбора, прочий не-200 | `<Name> returned an unexpected balance response.` | `moonshotai[-cn].unexpected_response` |
+| Код ошибки конверта внутри HTTP 200 (валидное число ≠ `0`) | `<Name> reported error code N for the balance request.` | `moonshotai[-cn].provider_error_code` |
+| Не-JSON тело на HTTP 200 (пустое, HTML, текст, ошибка разбора) | `<Name> returned a response that was not valid JSON.` | `moonshotai[-cn].invalid_json` |
+| Прочий HTTP-статус (100–599 вне распознанного набора) | `<Name> returned unexpected HTTP status N.` | `moonshotai[-cn].unexpected_status` |
+| Искажённый конверт/значения; отсутствующий, нечисловой или вне диапазона код | `<Name> returned an unexpected balance response.` | `moonshotai[-cn].unexpected_response` |
 
 Отдельного вида для HTTP 402 нет: низкий баланс приходит как данные в теле ответа
 (`available_balance <= 0` → состояние loaded `Insufficient balance`).

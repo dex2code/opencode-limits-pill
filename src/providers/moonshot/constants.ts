@@ -107,6 +107,12 @@ export const MOONSHOT_FAILURE_MESSAGES = {
     `${displayName} is temporarily unavailable. Try again later.`,
   unexpectedResponse: (displayName: string) =>
     `${displayName} returned an unexpected balance response.`,
+  providerErrorCode: (displayName: string, code: number) =>
+    `${displayName} reported error code ${code} for the balance request.`,
+  invalidJson: (displayName: string) =>
+    `${displayName} returned a response that was not valid JSON.`,
+  unexpectedStatus: (displayName: string, status: number) =>
+    `${displayName} returned unexpected HTTP status ${status}.`,
 } as const
 
 /**
@@ -119,4 +125,7 @@ export const MOONSHOT_FAILURE_CODE_SUFFIXES = {
   rateLimited: "rate_limited",
   unavailable: "unavailable",
   unexpectedResponse: "unexpected_response",
+  providerErrorCode: "provider_error_code",
+  invalidJson: "invalid_json",
+  unexpectedStatus: "unexpected_status",
 } as const

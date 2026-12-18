@@ -130,7 +130,7 @@ describe("fetchMoonshotBalance", () => {
   })
 
   it.each([201, 400, 404, 408])(
-    "maps other non-200 HTTP %i to the unexpected-response failure",
+    "maps other non-200 HTTP %i to the unexpected-status failure",
     async (status) => {
       const transport = createRecordingTransport(async () =>
         jsonResponse({ raw: rawMarker }, status),
@@ -145,9 +145,36 @@ describe("fetchMoonshotBalance", () => {
         }),
       )
 
-      expect(error.code).toBe(expectedCode(globalPlatform, "unexpectedResponse"))
+      expect(error.message).toBe(
+        MOONSHOT_FAILURE_MESSAGES.unexpectedStatus(globalPlatform.displayName, status),
+      )
+      expect(error.code).toBe(expectedCode(globalPlatform, "unexpectedStatus"))
       expect(error.cause).toBeUndefined()
       expect(error.message).not.toContain(rawMarker)
+    },
+  )
+
+  it.each([99, 600, 999])(
+    "falls back to the frozen text for the out-of-range HTTP status %i",
+    async (status) => {
+      const transport = createRecordingTransport(async () =>
+        jsonResponse({ raw: rawMarker }, status),
+      )
+
+      const error = await captureError(() =>
+        fetchMoonshotBalance({
+          platform: globalPlatform,
+          apiKey,
+          signal: new AbortController().signal,
+          fetch: transport.fetch,
+        }),
+      )
+
+      expect(error.message).toBe(
+        MOONSHOT_FAILURE_MESSAGES.unexpectedResponse(globalPlatform.displayName),
+      )
+      expect(error.code).toBe(expectedCode(globalPlatform, "unexpectedResponse"))
+      expect(error.cause).toBeUndefined()
     },
   )
 
@@ -171,7 +198,7 @@ describe("fetchMoonshotBalance", () => {
     expect(error.message).not.toContain(rawMarker)
   })
 
-  it("maps invalid JSON on HTTP 200 to the unexpected-response failure", async () => {
+  it("maps invalid JSON on HTTP 200 to the not-valid-JSON failure", async () => {
     const transport = createRecordingTransport(async () =>
       invalidJsonResponse(200, new SyntaxError(`bad body ${rawMarker}`)),
     )
@@ -185,7 +212,8 @@ describe("fetchMoonshotBalance", () => {
       }),
     )
 
-    expect(error.code).toBe(expectedCode(globalPlatform, "unexpectedResponse"))
+    expect(error.message).toBe(MOONSHOT_FAILURE_MESSAGES.invalidJson(globalPlatform.displayName))
+    expect(error.code).toBe(expectedCode(globalPlatform, "invalidJson"))
     expect(error.cause).toBeUndefined()
     expect(error.message).not.toContain(rawMarker)
   })
@@ -206,6 +234,53 @@ describe("fetchMoonshotBalance", () => {
 
     expect(error.code).toBe(expectedCode(globalPlatform, "unexpectedResponse"))
   })
+
+  it("maps a non-zero envelope code to the platform's code-bearing failure", async () => {
+    for (const platform of moonshotPlatforms) {
+      const transport = createRecordingTransport(async () =>
+        jsonResponse(balanceResponse({}, { code: 7 })),
+      )
+
+      const error = await captureError(() =>
+        fetchMoonshotBalance({
+          platform,
+          apiKey,
+          signal: new AbortController().signal,
+          fetch: transport.fetch,
+        }),
+      )
+
+      expect(error.message).toBe(
+        MOONSHOT_FAILURE_MESSAGES.providerErrorCode(platform.displayName, 7),
+      )
+      expect(error.code).toBe(expectedCode(platform, "providerErrorCode"))
+      expect(error.cause).toBeUndefined()
+    }
+  })
+
+  it.each(["2", 0.5, -1, 1_000_000])(
+    "falls back to the frozen text for a non-validated envelope code %p",
+    async (code) => {
+      const transport = createRecordingTransport(async () =>
+        jsonResponse(balanceResponse({}, { code })),
+      )
+
+      const error = await captureError(() =>
+        fetchMoonshotBalance({
+          platform: globalPlatform,
+          apiKey,
+          signal: new AbortController().signal,
+          fetch: transport.fetch,
+        }),
+      )
+
+      expect(error.message).toBe(
+        MOONSHOT_FAILURE_MESSAGES.unexpectedResponse(globalPlatform.displayName),
+      )
+      expect(error.code).toBe(expectedCode(globalPlatform, "unexpectedResponse"))
+      expect(error.cause).toBeUndefined()
+    },
+  )
 
   it("consults no provider settings or custom endpoint: only the fixed platform URL", async () => {
     const transport = createRecordingTransport(async () => jsonResponse(balanceResponse()))

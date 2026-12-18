@@ -2,13 +2,29 @@ import { describe, expect, it } from "vitest"
 import { type ProviderAdapter, ProviderAdapterError } from "../../src/core/index.ts"
 
 /**
+ * One documented failure reason of an adapter family, asserted byte-for-byte by the
+ * contract suite: the exact safe message and the exact stable code.
+ */
+export interface AdapterFailureCase {
+  /** Builds one adapter whose next retrieval fails with the documented reason. */
+  readonly adapter: () => ProviderAdapter
+  /** The exact safe user-facing message. */
+  readonly message: string
+  /** The exact stable failure code. */
+  readonly code: string
+}
+
+/**
  * A factory for the same adapter in each behavior the contract suite needs.
  */
 export interface AdapterContractHarness {
   readonly success: () => ProviderAdapter
   readonly failure: () => ProviderAdapter
   readonly slow: () => ProviderAdapter
+  /** The secret material that must never surface in any user-visible output. */
   readonly secret: string
+  /** Every documented failure reason of the family, per contracts/failure-reasons. */
+  readonly reasons: readonly AdapterFailureCase[]
 }
 
 /**
@@ -54,5 +70,19 @@ export function runAdapterContractSuite(name: string, harness: AdapterContractHa
 
       expect(first).toEqual(second)
     })
+
+    for (const reason of harness.reasons) {
+      it(`reports the documented reason ${reason.code} exactly`, async () => {
+        try {
+          await reason.adapter().fetchStatus({ signal: new AbortController().signal })
+          throw new Error("Expected the retrieval to fail.")
+        } catch (error) {
+          expect(error).toBeInstanceOf(ProviderAdapterError)
+          expect((error as ProviderAdapterError).message).toBe(reason.message)
+          expect((error as ProviderAdapterError).code).toBe(reason.code)
+          expect(String((error as Error).message)).not.toContain(harness.secret)
+        }
+      })
+    }
   })
 }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
+import { ProviderAdapterError } from "../../../../src/core/index.ts"
 import { fetchZaiCodingPlanUsage } from "../../../../src/providers/zai-coding-plan/client.ts"
-import { ZAI_FAILURE_MESSAGES } from "../../../../src/providers/zai-coding-plan/constants.ts"
+import {
+  ZAI_FAILURE_CODES,
+  ZAI_FAILURE_MESSAGES,
+} from "../../../../src/providers/zai-coding-plan/constants.ts"
 import {
   createRecordingTransport,
   invalidJsonResponse,
@@ -11,6 +15,16 @@ import {
 
 const apiKey = "sk-zai-client-secret"
 const chineseMsg = "身份验证失败。"
+
+async function captureError(action: () => Promise<unknown>): Promise<ProviderAdapterError> {
+  try {
+    await action()
+  } catch (error) {
+    if (error instanceof ProviderAdapterError) return error
+    throw error
+  }
+  throw new Error("Expected the retrieval to fail.")
+}
 
 describe("fetchZaiCodingPlanUsage request shape", () => {
   it("issues the fixed GET with the raw-key authorization and Z.AI headers", async () => {
@@ -50,7 +64,9 @@ describe("fetchZaiCodingPlanUsage HTTP status classification", () => {
     [429, ZAI_FAILURE_MESSAGES.rateLimited],
     [500, ZAI_FAILURE_MESSAGES.unavailable],
     [599, ZAI_FAILURE_MESSAGES.unavailable],
-    [404, ZAI_FAILURE_MESSAGES.unexpectedResponse],
+    [302, ZAI_FAILURE_MESSAGES.unexpectedStatus(302)],
+    [404, ZAI_FAILURE_MESSAGES.unexpectedStatus(404)],
+    [418, ZAI_FAILURE_MESSAGES.unexpectedStatus(418)],
   ]
 
   for (const [status, message] of cases) {
@@ -64,14 +80,35 @@ describe("fetchZaiCodingPlanUsage HTTP status classification", () => {
       ).rejects.toThrow(message)
     })
   }
+
+  it.each([99, 600, 999])(
+    "falls back to the frozen text for the out-of-range HTTP status %i",
+    async (status) => {
+      const transport = createRecordingTransport(async () => jsonResponse({ raw: "body" }, status))
+      const error = await captureError(() =>
+        fetchZaiCodingPlanUsage({
+          apiKey,
+          signal: new AbortController().signal,
+          fetch: transport.fetch,
+        }),
+      )
+
+      expect(error.message).toBe(ZAI_FAILURE_MESSAGES.unexpectedResponse)
+      expect(error.code).toBe(ZAI_FAILURE_CODES.unexpectedResponse)
+      expect(error.cause).toBeUndefined()
+    },
+  )
 })
 
 describe("fetchZaiCodingPlanUsage envelope classification inside HTTP 200", () => {
   const cases: readonly [unknown, string][] = [
     [quotaFailureEnvelope(1000), ZAI_FAILURE_MESSAGES.credentialRejected],
     [quotaFailureEnvelope(1113), ZAI_FAILURE_MESSAGES.noPlan],
-    [quotaFailureEnvelope(999), ZAI_FAILURE_MESSAGES.unexpectedResponse],
+    [quotaFailureEnvelope(999), ZAI_FAILURE_MESSAGES.providerErrorCode(999)],
+    [{ success: true, code: 500 }, ZAI_FAILURE_MESSAGES.providerErrorCode(500)],
+    [{ success: false, code: "1000" }, ZAI_FAILURE_MESSAGES.unexpectedResponse],
     [{ success: true, code: "200" }, ZAI_FAILURE_MESSAGES.unexpectedResponse],
+    [{ success: true, code: 1.5 }, ZAI_FAILURE_MESSAGES.unexpectedResponse],
     [{ success: true, data: { limits: [] } }, ZAI_FAILURE_MESSAGES.unexpectedResponse],
     [{ raw: "not an envelope" }, ZAI_FAILURE_MESSAGES.unexpectedResponse],
   ]
@@ -88,14 +125,34 @@ describe("fetchZaiCodingPlanUsage envelope classification inside HTTP 200", () =
     })
   }
 
-  it("maps an unparseable 200 body to the unexpected-response failure", async () => {
-    await expect(
+  it("pairs the code-bearing failure with its stable code and exact interpolated message", async () => {
+    const transport = createRecordingTransport(async () => jsonResponse(quotaFailureEnvelope(1234)))
+    const error = await captureError(() =>
       fetchZaiCodingPlanUsage({
         apiKey,
         signal: new AbortController().signal,
-        fetch: createRecordingTransport(async () => invalidJsonResponse()).fetch,
+        fetch: transport.fetch,
       }),
-    ).rejects.toThrow(ZAI_FAILURE_MESSAGES.unexpectedResponse)
+    )
+
+    expect(error.message).toBe(ZAI_FAILURE_MESSAGES.providerErrorCode(1234))
+    expect(error.code).toBe(ZAI_FAILURE_CODES.providerErrorCode)
+    expect(error.cause).toBeUndefined()
+  })
+
+  it("maps an unparseable 200 body to the not-valid-JSON failure", async () => {
+    const transport = createRecordingTransport(async () => invalidJsonResponse())
+    const error = await captureError(() =>
+      fetchZaiCodingPlanUsage({
+        apiKey,
+        signal: new AbortController().signal,
+        fetch: transport.fetch,
+      }),
+    )
+
+    expect(error.message).toBe(ZAI_FAILURE_MESSAGES.invalidJson)
+    expect(error.code).toBe(ZAI_FAILURE_CODES.invalidJson)
+    expect(error.cause).toBeUndefined()
   })
 })
 
