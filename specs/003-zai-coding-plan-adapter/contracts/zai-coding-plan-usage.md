@@ -103,8 +103,10 @@ The provider-supplied `msg` is never read into results, messages, or logs.
 - A limit row is recognized only when it is a plain object with `type === "CREDIT_LIMIT"`
   and the exact window pair `{unit: 3, number: 5}` (5-hour) or `{unit: 6, number: 1}`
   (weekly). Other rows are ignored.
-- Recognized rows must be unique per window; every field `usage`, `currentValue`,
-  `remaining`, `percentage`, `nextResetTime` must be a finite number ≥ 0.
+- Recognized rows must be unique per window; `usage`, `currentValue`, `remaining`, and
+  `percentage` must be a finite number ≥ 0. `nextResetTime` is optional: absent means no
+  reset is scheduled (the window's first usage request has not happened yet); when
+  present, it must be a finite number ≥ 0.
 - The 5-hour window is mandatory; the weekly window is optional. A damaged recognized
   weekly entry fails the whole retrieval (never silently dropped). Values outside logical
   ranges (percentage > 100, used > allowance) are displayed as reported.
@@ -139,6 +141,9 @@ A successful retrieval returns `{ pillText, detailText, detailTitle }`:
   relative part. Absolute instants are UTC (`Date` UTC getters), zero-padded,
   locale-independent.
 - Both blocks use the same clock reading; the countdown does not tick between refreshes.
+- The `Resets` line renders only when the provider reports a reset instant
+  (`nextResetTime` present); with no reset scheduled (before the window's first usage
+  request), the block ends after the `Used` line.
 
 ## 7. Failure contract
 

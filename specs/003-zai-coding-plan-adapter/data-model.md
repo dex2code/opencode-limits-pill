@@ -69,7 +69,7 @@ The body crosses the network boundary as `unknown`. Expected live shape (verifie
 | `limits[].currentValue` | number | Used credits. Required finite number ≥ 0; displayed as reported (used > allowance is displayed, not failed). |
 | `limits[].remaining` | number | Unused credits. Required finite number ≥ 0; displayed as reported. |
 | `limits[].percentage` | number | Used share. Required finite number ≥ 0; may exceed 100 (displayed as reported); may be fractional (displayed as-is, e.g. `4.5%`). |
-| `limits[].nextResetTime` | number | Reset instant, epoch milliseconds. Required finite number ≥ 0; used only for reset-line formatting. |
+| `limits[].nextResetTime` | number | Reset instant, epoch milliseconds. Optional: Z.AI omits it until the window's first usage request (no reset scheduled) — absence decodes to `nextResetAt: undefined` and the block renders without a reset line; when present, it must be a finite number ≥ 0 (anything else fails the decode). Used only for reset-line formatting. (Amended 2026-12-29; verified live — research.md D4 addendum.) |
 
 Validation rules:
 
@@ -93,7 +93,7 @@ interface ZaiCodingPlanWindowUsage {
   readonly usedCredits: number
   readonly remainingCredits: number
   readonly usedPercentage: number
-  readonly nextResetAt: number // epoch milliseconds
+  readonly nextResetAt: number | undefined // epoch milliseconds; undefined when the wire omits nextResetTime (no reset scheduled)
 }
 
 interface ZaiCodingPlanUsage {
@@ -107,7 +107,8 @@ Invariants:
 
 - `fiveHourWindow` always present; `weeklyWindow` present only when reported.
 - Wire names map to domain names (`usage` → `allowanceCredits`, `currentValue` →
-  `usedCredits`, `nextResetTime` → `nextResetAt`); numeric values are otherwise
+  `usedCredits`, `nextResetTime` → `nextResetAt`; absence of `nextResetTime` maps to
+  `nextResetAt: undefined` — no reset scheduled); numeric values are otherwise
   untouched (no rounding, scaling, or derivation).
 
 ## Display model

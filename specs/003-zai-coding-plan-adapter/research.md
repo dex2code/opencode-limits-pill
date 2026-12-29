@@ -131,6 +131,25 @@ false failures under drift.
   hides malformed data and was explicitly rejected in clarification 1; rejected.
 - Enforcing `percentage <= 100` or `used <= usage`: rejected in clarification 2.
 
+### D4 addendum (2026-12-29): `nextResetTime` is optional until first usage
+
+Live capture during the `limits-fresh-session-error` investigation
+(`.specify/bugs/limits-fresh-session-error/`) amended D4: until a window's first usage
+request, Z.AI sends a valid `CREDIT_LIMIT` row with all credit fields present but
+**without `nextResetTime`** — no reset is scheduled yet. The original rule (a required
+`nextResetTime` on every recognized row) failed the whole decode, so the pill showed a
+failure before the first chat request of a window.
+
+**Amended rule**: `usage`, `currentValue`, `remaining`, and `percentage` remain required
+finite non-negative numbers; `nextResetTime` is optional — absence maps to
+`nextResetAt: undefined` (no scheduled reset; the display block omits the reset line),
+and a present but damaged value (non-numeric, NaN, negative) still fails the decode as
+`unexpected`.
+
+**Alternatives considered**: a new failure kind for "no usage data yet" — rejected: the
+captured response carries complete, displayable credit data (0 credits used, percentage
+0), so failing it would hide reportable data (see Deviations in the bug's `fix.md`).
+
 ### D5. Display projection with relative and absolute reset times
 
 **Decision**: Pill: `5h usage: <percentage>%` with the reported number converted
