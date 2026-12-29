@@ -96,6 +96,17 @@ describe("Z.AI Coding Plan details formatting", () => {
     expect(details).toBe(["5-hour window", "Used: 0 / 2,000 credits (0%)"].join("\n"))
   })
 
+  it("omits the weekly reset line when no weekly reset is scheduled", () => {
+    const details = formatZaiCodingPlanDetails(
+      decode([fiveHourEntry(), weeklyEntry({ nextResetTime: undefined })]),
+      TEST_NOW_MS,
+    )
+    const blocks = details.split("\n\n")
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0]).toContain("Resets in")
+    expect(blocks[1]).toBe(["Weekly window", "Used: 1,757 / 10,000 credits (17%)"].join("\n"))
+  })
+
   it("keeps blank-line separation when only the weekly window reports a reset", () => {
     const details = formatZaiCodingPlanDetails(
       decode([

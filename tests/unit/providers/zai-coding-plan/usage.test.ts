@@ -119,6 +119,15 @@ describe("decodeZaiCodingPlanUsage entry rules", () => {
     })
   })
 
+  it("accepts a weekly window with no reset instant (no weekly reset scheduled)", () => {
+    const result = decodeZaiCodingPlanUsage(
+      quotaEnvelope({ limits: [fiveHourEntry(), weeklyEntry({ nextResetTime: undefined })] }),
+    )
+    if (result.kind !== "usage") throw new Error("expected usage")
+    expect(result.usage.fiveHourWindow.nextResetAt).toBeDefined()
+    expect(result.usage.weeklyWindow?.nextResetAt).toBeUndefined()
+  })
+
   it("ignores unrecognized entry kinds and window pairs", () => {
     const legacy = { type: "TOKENS_LIMIT", unit: 3, number: 5, tokens: 100 }
     const otherWindow = { type: "CREDIT_LIMIT", unit: 7, number: 1, usage: 1 }
