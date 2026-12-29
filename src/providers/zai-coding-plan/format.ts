@@ -78,16 +78,17 @@ function formatRelativeReset(resetAt: number, nowMs: number): string | undefined
  * Formats one window's reset line: a relative countdown with the absolute UTC instant, or
  * the absolute instant alone when the reset is less than a minute away or has elapsed.
  */
-function formatResetLine(window: ZaiCodingPlanWindowUsage, nowMs: number): string {
-  const instant = formatUtcInstant(window.nextResetAt)
-  const relative = formatRelativeReset(window.nextResetAt, nowMs)
+function formatResetLine(resetAt: number, nowMs: number): string {
+  const instant = formatUtcInstant(resetAt)
+  const relative = formatRelativeReset(resetAt, nowMs)
   if (relative === undefined) return `${ZAI_RESET_LABELS.absolutePrefix}${instant} UTC`
   return `${ZAI_RESET_LABELS.relativePrefix}${relative} ${ZAI_RESET_LABELS.instantPrefix}${instant}${ZAI_RESET_LABELS.instantSuffix}`
 }
 
 /**
  * Formats one usage-window block: heading, used/allowance credits line with the used
- * percentage, and the reset line.
+ * percentage, and the reset line. The reset line is omitted when Z.AI reports no scheduled
+ * reset (no usage yet in the window).
  */
 function formatWindowBlock(
   heading: string,
@@ -97,11 +98,14 @@ function formatWindowBlock(
   const used = formatNumber(window.usedCredits, true)
   const allowance = formatNumber(window.allowanceCredits, true)
   const percentage = formatNumber(window.usedPercentage, false)
-  return [
+  const lines = [
     heading,
     `${ZAI_DETAIL_LABELS.usedPrefix}${used}${ZAI_DETAIL_LABELS.usedSeparator}${allowance}${ZAI_DETAIL_LABELS.creditsSuffix}${percentage}%)`,
-    formatResetLine(window, nowMs),
-  ].join(ZAI_DETAIL_LABELS.lineSeparator)
+  ]
+  if (window.nextResetAt !== undefined) {
+    lines.push(formatResetLine(window.nextResetAt, nowMs))
+  }
+  return lines.join(ZAI_DETAIL_LABELS.lineSeparator)
 }
 
 /**

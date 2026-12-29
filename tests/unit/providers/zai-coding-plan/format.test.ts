@@ -6,7 +6,12 @@ import {
 } from "../../../../src/providers/zai-coding-plan/format.ts"
 import type { ZaiCodingPlanUsage } from "../../../../src/providers/zai-coding-plan/usage.ts"
 import { decodeZaiCodingPlanUsage } from "../../../../src/providers/zai-coding-plan/usage.ts"
-import { fiveHourEntry, quotaEnvelope, TEST_NOW_MS } from "../../../helpers/zai-coding-plan.ts"
+import {
+  fiveHourEntry,
+  quotaEnvelope,
+  TEST_NOW_MS,
+  weeklyEntry,
+} from "../../../helpers/zai-coding-plan.ts"
 
 function decode(limits?: readonly unknown[], level?: string | undefined): ZaiCodingPlanUsage {
   const result = decodeZaiCodingPlanUsage(quotaEnvelope({ limits, level }))
@@ -74,6 +79,46 @@ describe("Z.AI Coding Plan details formatting", () => {
       ].join("\n"),
     )
     expect(details.endsWith("\n")).toBe(false)
+  })
+
+  it("omits the reset line when no reset is scheduled (no usage yet in the window)", () => {
+    const details = formatZaiCodingPlanDetails(
+      decode([
+        fiveHourEntry({
+          currentValue: 0,
+          remaining: 2000,
+          percentage: 0,
+          nextResetTime: undefined,
+        }),
+      ]),
+      TEST_NOW_MS,
+    )
+    expect(details).toBe(["5-hour window", "Used: 0 / 2,000 credits (0%)"].join("\n"))
+  })
+
+  it("keeps blank-line separation when only the weekly window reports a reset", () => {
+    const details = formatZaiCodingPlanDetails(
+      decode([
+        fiveHourEntry({
+          currentValue: 0,
+          remaining: 2000,
+          percentage: 0,
+          nextResetTime: undefined,
+        }),
+        weeklyEntry(),
+      ]),
+      TEST_NOW_MS,
+    )
+    expect(details).toBe(
+      [
+        "5-hour window",
+        "Used: 0 / 2,000 credits (0%)",
+        "",
+        "Weekly window",
+        "Used: 1,757 / 10,000 credits (17%)",
+        "Resets in 2d 5h 18m (2026-12-16 22:37 UTC)",
+      ].join("\n"),
+    )
   })
 
   it("omits zero-valued leading relative units", () => {

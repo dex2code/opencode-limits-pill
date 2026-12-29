@@ -3,6 +3,7 @@ import { decodeZaiCodingPlanUsage } from "../../../../src/providers/zai-coding-p
 import {
   fiveHourEntry,
   liveQuotaResponse,
+  liveQuotaResponseBeforeFirstUsage,
   quotaEnvelope,
   quotaFailureEnvelope,
   weeklyEntry,
@@ -98,6 +99,26 @@ describe("decodeZaiCodingPlanUsage entry rules", () => {
     expect(result.usage.weeklyWindow).toBeUndefined()
   })
 
+  it("accepts the live no-usage-yet response whose 5-hour entry has no reset instant", () => {
+    const result = decodeZaiCodingPlanUsage(liveQuotaResponseBeforeFirstUsage())
+    if (result.kind !== "usage") throw new Error("expected usage")
+    expect(result.usage.tier).toBe("lite")
+    expect(result.usage.fiveHourWindow).toEqual({
+      allowanceCredits: 2000,
+      usedCredits: 0,
+      remainingCredits: 2000,
+      usedPercentage: 0,
+      nextResetAt: undefined,
+    })
+    expect(result.usage.weeklyWindow).toEqual({
+      allowanceCredits: 10000,
+      usedCredits: 1281,
+      remainingCredits: 8718,
+      usedPercentage: 12,
+      nextResetAt: 1798905316983,
+    })
+  })
+
   it("ignores unrecognized entry kinds and window pairs", () => {
     const legacy = { type: "TOKENS_LIMIT", unit: 3, number: 5, tokens: 100 }
     const otherWindow = { type: "CREDIT_LIMIT", unit: 7, number: 1, usage: 1 }
@@ -122,6 +143,9 @@ describe("decodeZaiCodingPlanUsage entry rules", () => {
     )
     expect(
       failureOf(quotaEnvelope({ limits: [{ ...fiveHourEntry(), nextResetTime: Number.NaN }] })),
+    ).toBe("unexpectedResponse")
+    expect(
+      failureOf(quotaEnvelope({ limits: [{ ...fiveHourEntry(), nextResetTime: null }] })),
     ).toBe("unexpectedResponse")
     expect(
       failureOf(

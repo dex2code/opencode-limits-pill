@@ -17,6 +17,7 @@ import {
   hangingResponse,
   jsonResponse,
   liveQuotaResponse,
+  liveQuotaResponseBeforeFirstUsage,
   quotaFailureEnvelope,
   TEST_NOW_MS,
 } from "../../../helpers/zai-coding-plan.ts"
@@ -171,6 +172,21 @@ describe("Z.AI Coding Plan production status integration", () => {
     const view = renderDetailsCompat(state, () => "30.12.2026, 12:00")
     expect(view.dialogTitle).toBe("GLM Coding Plan Lite")
     expect(view.container.textContent).not.toContain(secret)
+  })
+
+  it("loads the live no-usage-yet response captured before the window's first chat request", async () => {
+    const harness = await createHarness()
+    harness.setHandler(async () => jsonResponse(liveQuotaResponseBeforeFirstUsage()))
+    const result = await fetchResult(harness)
+    expect(result).toMatchObject({
+      status: "loaded",
+      pillText: "5h usage: 0%",
+      detailTitle: "GLM Coding Plan Lite",
+    })
+    if (result.status !== "loaded") throw new Error("expected loaded")
+    const fiveHourBlock = result.detailText.split("\n\n")[0] ?? ""
+    expect(fiveHourBlock).toBe(["5-hour window", "Used: 0 / 2,000 credits (0%)"].join("\n"))
+    expect(result.detailText).toContain("Resets in")
   })
 
   it("maps every failure mode to the safe RPC result without leaking data", async () => {

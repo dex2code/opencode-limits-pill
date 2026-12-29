@@ -23,8 +23,11 @@ export interface ZaiCodingPlanWindowUsage {
   readonly remainingCredits: number
   /** The used percentage as reported; may be fractional or above 100. */
   readonly usedPercentage: number
-  /** The reset instant in epoch milliseconds. */
-  readonly nextResetAt: number
+  /**
+   * The reset instant in epoch milliseconds. Undefined when Z.AI reports no scheduled reset,
+   * which happens before the window's first usage.
+   */
+  readonly nextResetAt: number | undefined
 }
 
 /**
@@ -73,12 +76,14 @@ function decodeWindow(record: UnknownRecord): ZaiCodingPlanWindowUsage | undefin
   const percentage = record[ZAI_ENTRY_FIELDS.percentage]
   const nextResetTime = record[ZAI_ENTRY_FIELDS.nextResetTime]
 
+  if (nextResetTime !== undefined && !isNonNegativeFiniteNumber(nextResetTime)) {
+    return undefined
+  }
   if (
     !isNonNegativeFiniteNumber(usage) ||
     !isNonNegativeFiniteNumber(currentValue) ||
     !isNonNegativeFiniteNumber(remaining) ||
-    !isNonNegativeFiniteNumber(percentage) ||
-    !isNonNegativeFiniteNumber(nextResetTime)
+    !isNonNegativeFiniteNumber(percentage)
   ) {
     return undefined
   }
@@ -103,9 +108,11 @@ function decodeWindow(record: UnknownRecord): ZaiCodingPlanWindowUsage | undefin
  * non-numeric, out-of-range, or success code in a failed envelope, and every unrecognized
  * shape, is the frozen unexpected-response failure. Only the credit-entry rows matching the
  * 5-hour and weekly window pairs are recognized; unknown entry kinds and window pairs are
- * ignored, unknown fields are ignored, reported values are preserved exactly. A missing,
- * duplicated, or malformed 5-hour window or a damaged recognized weekly window fails the
- * whole decode.
+ * ignored, unknown fields are ignored, reported values are preserved exactly. A recognized
+ * entry's credit figures and percentage must be finite non-negative numbers, and
+ * `nextResetTime` must be one when reported; an omitted reset (Z.AI schedules none before
+ * the window's first usage) is preserved as absent. A missing, duplicated, or malformed
+ * 5-hour window or a damaged recognized weekly window fails the whole decode.
  */
 export function decodeZaiCodingPlanUsage(value: unknown): ZaiCodingPlanDecodeResult {
   if (!isPlainRecord(value)) return { kind: "failure", failure: "unexpectedResponse" }

@@ -164,7 +164,8 @@ export interface WireQuotaEntry {
   currentValue: number
   remaining: number
   percentage: number
-  nextResetTime: number
+  /** Absent on the wire before the window's first usage; undefined omits the reported value. */
+  nextResetTime?: number | undefined
 }
 
 /**
@@ -229,6 +230,43 @@ export function quotaEnvelope(
  */
 export function liveQuotaResponse(): Record<string, unknown> {
   return quotaEnvelope()
+}
+
+/**
+ * The live wire response captured on 2026-12-29 inside an active 5-hour window in which no
+ * chat request has happened yet: the 5-hour entry carries no `nextResetTime`, the weekly
+ * entry does.
+ */
+export function liveQuotaResponseBeforeFirstUsage(): Record<string, unknown> {
+  return {
+    code: 200,
+    msg: "Operation successful",
+    data: {
+      limits: [
+        {
+          type: "CREDIT_LIMIT",
+          unit: 3,
+          number: 5,
+          usage: 2000,
+          currentValue: 0,
+          remaining: 2000,
+          percentage: 0,
+        },
+        {
+          type: "CREDIT_LIMIT",
+          unit: 6,
+          number: 1,
+          usage: 10000,
+          currentValue: 1281,
+          remaining: 8718,
+          percentage: 12,
+          nextResetTime: 1798905316983,
+        },
+      ],
+      level: "lite",
+    },
+    success: true,
+  }
 }
 
 /**
