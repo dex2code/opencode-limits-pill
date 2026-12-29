@@ -34,9 +34,10 @@ opencode2 plugin remove opencode-limits-pill
 устанавливает плагин; `update` заменяет код и сохраняет вашу конфигурацию; `remove` не
 оставляет ничего — ни пилюли, ни диалога, ни фонового обновления.
 
-Текущий релиз (0.8.0) работает на **OpenCode Desktop 2.6.4** (через
-`@opencode/plugin@2.6.4`). На старой версии Desktop установите подходящую версию:
+Текущий релиз (0.9.0) работает на **OpenCode Desktop 2.7.0** (через
+`@opencode/plugin@2.7.0`). На старой версии Desktop установите подходящую версию:
 
+- Desktop 2.6.4–2.6.7: `opencode2 plugin add opencode-limits-pill@0.8.1`
 - Desktop 2.6.3: `opencode2 plugin add opencode-limits-pill@0.7.0`
 - Desktop 2.6.0–2.6.2: `opencode2 plugin add opencode-limits-pill@0.6.0`
 - Desktop 2.5.1: `opencode2 plugin add opencode-limits-pill@0.5.0`

@@ -33,9 +33,10 @@ Published on npm as
 installs the plugin; `update` replaces the code and keeps your configuration; `remove`
 leaves nothing behind — no pill, no dialog, no background refresh.
 
-The current release (0.8.0) works on **OpenCode Desktop 2.6.4** (via
-`@opencode/plugin@2.6.4`). On an older Desktop release, install the matching version:
+The current release (0.9.0) works on **OpenCode Desktop 2.7.0** (via
+`@opencode/plugin@2.7.0`). On an older Desktop release, install the matching version:
 
+- Desktop 2.6.4–2.6.7: `opencode2 plugin add opencode-limits-pill@0.8.1`
 - Desktop 2.6.3: `opencode2 plugin add opencode-limits-pill@0.7.0`
 - Desktop 2.6.0–2.6.2: `opencode2 plugin add opencode-limits-pill@0.6.0`
 - Desktop 2.5.1: `opencode2 plugin add opencode-limits-pill@0.5.0`

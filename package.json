@@ -1,6 +1,6 @@
 {
   "name": "opencode-limits-pill",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Provider-aware subscription limits pill for OpenCode Desktop",
   "license": "MIT",
   "type": "module",
@@ -34,7 +34,7 @@
     "lifecycle:check": "bash scripts/lifecycle-check.sh"
   },
   "dependencies": {
-    "@opencode/plugin": "2.6.4"
+    "@opencode/plugin": "2.7.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

@@ -1,6 +1,6 @@
 id = "opencode-limits-pill"
 name = "Subscription Limits"
-version = "0.8.1"
+version = "0.9.0"
 contract = "1.21"
 description = "Provider-aware subscription and balance pill for the session composer."
 entry = "gui/init.js"
